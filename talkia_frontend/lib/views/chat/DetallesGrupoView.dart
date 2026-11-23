@@ -1,10 +1,14 @@
-import 'dart:io';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 import '../../data/services/Chat_Service.dart';
 import '../../data/services/VideoCall_Service.dart';
+import '../../widgets/accion_circular.dart';
+import '../../widgets/opcion_lista.dart';
+import '../../widgets/opcion_icono_verde.dart';
+import '../../widgets/opcion_destructiva.dart';
+import '../../widgets/avatar_persona.dart';
+import '../../widgets/url_helper.dart';
 
 class DetallesGrupoView extends StatefulWidget {
   final String nombre;
@@ -69,17 +73,6 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
         SnackBar(content: Text("Error al cargar participantes: $e")),
       );
     }
-  }
-
-  String _completarUrl(String url) {
-    if (url.isEmpty) return '';
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
-    if (url.startsWith('/')) {
-      if (kIsWeb) return "http://localhost:3000$url";
-      if (Platform.isAndroid) return "http://10.0.2.2:3000$url";
-      return "http://localhost:3000$url";
-    }
-    return url;
   }
 
   Future<void> _videollamada() async {
@@ -215,23 +208,32 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                _buildAccionCircular(
+                AccionCircular(
                   icono: Icons.videocam_outlined,
                   texto: 'Video',
                   onTap: _conectandoLlamada ? null : _videollamada,
                   cargando: _conectandoLlamada,
+                  primaryColor: _primary,
+                  surfaceContainerLow: _surfaceContainerLow,
+                  onSurfaceVariant: _onSurfaceVariant,
                 ),
                 const SizedBox(width: 20),
-                _buildAccionCircular(
+                AccionCircular(
                   icono: Icons.person_add_outlined,
                   texto: 'Añadir',
                   onTap: () {},
+                  primaryColor: _primary,
+                  surfaceContainerLow: _surfaceContainerLow,
+                  onSurfaceVariant: _onSurfaceVariant,
                 ),
                 const SizedBox(width: 20),
-                _buildAccionCircular(
+                AccionCircular(
                   icono: Icons.search,
                   texto: 'Buscar',
                   onTap: () {},
+                  primaryColor: _primary,
+                  surfaceContainerLow: _surfaceContainerLow,
+                  onSurfaceVariant: _onSurfaceVariant,
                 ),
               ],
             ),
@@ -239,28 +241,36 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
             const SizedBox(height: 32),
 
             // ─── Opciones del grupo ───
-            _buildOpcionLista(
+            OpcionLista(
               icono: Icons.notifications_none,
               texto: 'Notificaciones',
               onTap: () {},
+              onSurfaceVariant: _onSurfaceVariant,
+              onSurface: _onSurface,
             ),
-            _buildOpcionLista(
+            OpcionLista(
               icono: Icons.image_outlined,
               texto: 'Visibilidad de archivos multimedia',
               onTap: () {},
+              onSurfaceVariant: _onSurfaceVariant,
+              onSurface: _onSurface,
             ),
-            _buildOpcionLista(
+            OpcionLista(
               icono: Icons.lock_outline,
               texto: 'Cifrado',
               subtitulo:
                   'Los mensajes y las llamadas están cifrados de extremo a extremo.',
               onTap: () {},
+              onSurfaceVariant: _onSurfaceVariant,
+              onSurface: _onSurface,
             ),
-            _buildOpcionLista(
+            OpcionLista(
               icono: Icons.timer_outlined,
               texto: 'Mensajes temporales',
               subtitulo: 'Desactivados',
               onTap: () {},
+              onSurfaceVariant: _onSurfaceVariant,
+              onSurface: _onSurface,
             ),
             _buildOpcionConSwitch(
               icono: Icons.lock_person_outlined,
@@ -269,11 +279,13 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
               valor: false,
               onChanged: (v) {},
             ),
-            _buildOpcionLista(
+            OpcionLista(
               icono: Icons.shield_outlined,
               texto: 'Privacidad avanzada del chat',
               subtitulo: 'Desactivada',
               onTap: () {},
+              onSurfaceVariant: _onSurfaceVariant,
+              onSurface: _onSurface,
             ),
 
             const SizedBox(height: 16),
@@ -325,28 +337,36 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
             const SizedBox(height: 16),
 
             // ─── Añadir participantes ───
-            _buildOpcionConIconoVerde(
+            OpcionConIconoVerde(
               icono: Icons.group_add,
               texto: 'Añadir participantes',
               onTap: () {},
+              verde: _verde,
+              onSurface: _onSurface,
+              onSurfaceVariant: _onSurfaceVariant,
             ),
-            _buildOpcionConIconoVerde(
+            OpcionConIconoVerde(
               icono: Icons.exit_to_app,
               texto: 'Salir del grupo',
               onTap: () {},
+              verde: _verde,
+              onSurface: _onSurface,
+              onSurfaceVariant: _onSurfaceVariant,
             ),
 
             const SizedBox(height: 16),
 
-            _buildOpcionDestructiva(
+            OpcionDestructiva(
               icono: Icons.remove_circle_outline,
               texto: 'Vaciar chat',
               onTap: () {},
+              error: _error,
             ),
-            _buildOpcionDestructiva(
+            OpcionDestructiva(
               icono: Icons.thumb_down_outlined,
               texto: 'Reportar grupo',
               onTap: () {},
+              error: _error,
             ),
 
             const SizedBox(height: 40),
@@ -358,7 +378,7 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
 
   // ─── Avatar del grupo ───
   Widget _buildAvatar() {
-    final fotoUrl = _completarUrl(widget.fotoUrl ?? '');
+    final fotoUrl = UrlHelper.completar(widget.fotoUrl ?? '');
 
     return Container(
       width: 120,
@@ -388,7 +408,7 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
     final nombre = participante['nombre'] ?? '';
     final apellido = participante['apellido'] ?? '';
     final username = participante['username'] ?? '';
-    final fotoUrl = _completarUrl(participante['foto_url'] ?? '');
+    final fotoUrl = UrlHelper.completar(participante['foto_url'] ?? '');
     final esCreador = participante['esCreador'] == true;
 
     final nombreCompleto = '$nombre $apellido'.trim();
@@ -409,9 +429,10 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
                   ? Image.network(
                       fotoUrl,
                       fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => _avatarPersona(),
+                      errorBuilder: (_, __, ___) =>
+                          AvatarPersona(color: _primary),
                     )
-                  : _avatarPersona(),
+                  : AvatarPersona(color: _primary),
             ),
           ),
           const SizedBox(width: 16),
@@ -474,105 +495,6 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
     );
   }
 
-  Widget _avatarPersona() {
-    return Icon(Icons.person, color: _primary, size: 22);
-  }
-
-  // ─── Botón circular ───
-  Widget _buildAccionCircular({
-    required IconData icono,
-    required String texto,
-    VoidCallback? onTap,
-    bool cargando = false,
-  }) {
-    final deshabilitado = onTap == null;
-
-    return Column(
-      children: [
-        InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(999),
-          child: Opacity(
-            opacity: deshabilitado ? 0.5 : 1.0,
-            child: Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: _surfaceContainerLow,
-                shape: BoxShape.circle,
-              ),
-              child: cargando
-                  ? Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: _primary,
-                      ),
-                    )
-                  : Icon(icono, color: _primary, size: 24),
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          texto,
-          style: TextStyle(
-            fontSize: 12,
-            color: _onSurfaceVariant,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ],
-    );
-  }
-
-  // ─── Opción de lista ───
-  Widget _buildOpcionLista({
-    required IconData icono,
-    required String texto,
-    String? subtitulo,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-        child: Row(
-          children: [
-            Icon(icono, color: _onSurfaceVariant, size: 26),
-            const SizedBox(width: 20),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    texto,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                      color: _onSurface,
-                    ),
-                  ),
-                  if (subtitulo != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitulo,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: _onSurfaceVariant,
-                        height: 1.3,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
   // ─── Opción con switch ───
   Widget _buildOpcionConSwitch({
     required IconData icono,
@@ -615,91 +537,6 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
           ),
           Switch(value: valor, onChanged: onChanged, activeColor: _primary),
         ],
-      ),
-    );
-  }
-
-  // ─── Opción con ícono verde ───
-  Widget _buildOpcionConIconoVerde({
-    required IconData icono,
-    required String texto,
-    String? subtitulo,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: _verde,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icono, color: Colors.white, size: 22),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    texto,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                      color: _onSurface,
-                    ),
-                  ),
-                  if (subtitulo != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitulo,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: _onSurfaceVariant,
-                        height: 1.3,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  // ─── Opción destructiva ───
-  Widget _buildOpcionDestructiva({
-    required IconData icono,
-    required String texto,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-        child: Row(
-          children: [
-            Icon(icono, color: _error, size: 26),
-            const SizedBox(width: 20),
-            Expanded(
-              child: Text(
-                texto,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
-                  color: _error,
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

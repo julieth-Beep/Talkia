@@ -1,11 +1,11 @@
-import 'dart:io';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/chat_viewmodel.dart';
 import '../../data/services/Contacto_Service.dart';
 import '../../data/models/Contacto_Model.dart';
+import '../../widgets/avatar_persona.dart';
+import '../../widgets/url_helper.dart';
 import 'ChatView.dart';
 
 class CrearGrupoView extends StatefulWidget {
@@ -58,18 +58,6 @@ class _CrearGrupoViewState extends State<CrearGrupoView> {
     _nombreController.dispose();
     _busquedaController.dispose();
     super.dispose();
-  }
-
-  // ═══════════════ HELPER: COMPLETAR URL ═══════════════
-  String _completarUrl(String url) {
-    if (url.isEmpty) return '';
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
-    if (url.startsWith('/')) {
-      if (kIsWeb) return "http://localhost:3000$url";
-      if (Platform.isAndroid) return "http://10.0.2.2:3000$url";
-      return "http://localhost:3000$url";
-    }
-    return url;
   }
 
   // Carga SOLO contactos + personas con las que ya tengo conversación
@@ -294,7 +282,7 @@ class _CrearGrupoViewState extends State<CrearGrupoView> {
                             final u = _filtradas[index];
                             final seleccionado =
                                 _seleccionados.contains(u.id);
-                            final fotoUrl = _completarUrl(u.fotoUrl ?? '');
+                            final fotoUrl = UrlHelper.completar(u.fotoUrl ?? '');
 
                             return Container(
                               margin: const EdgeInsets.only(bottom: 8),
@@ -347,9 +335,9 @@ class _CrearGrupoViewState extends State<CrearGrupoView> {
                                             width: 40,
                                             height: 40,
                                             errorBuilder: (_, __, ___) =>
-                                                _avatarPersona(),
+                                                AvatarPersona(color: _accent),
                                           )
-                                        : _avatarPersona(),
+                                        : AvatarPersona(color: _accent),
                                   ),
                                 ),
                                 activeColor: _accent,
@@ -425,14 +413,6 @@ class _CrearGrupoViewState extends State<CrearGrupoView> {
                 ),
               ],
             ),
-    );
-  }
-
-  Widget _avatarPersona() {
-    return Icon(
-      Icons.person,
-      color: _accent,
-      size: 22,
     );
   }
 }

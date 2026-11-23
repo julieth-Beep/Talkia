@@ -1,6 +1,4 @@
-import 'dart:io';
 import 'dart:ui'; // 👈 para ImageFilter (glassmorphism)
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../viewmodels/auth_viewmodel.dart';
@@ -9,6 +7,11 @@ import '../../data/services/VideoCall_Service.dart';
 import '../../data/services/Contacto_Service.dart';
 import '../../data/services/Chat_Service.dart';
 import '../../data/models/Contacto_Model.dart';
+import '../../widgets/accion_circular.dart';
+import '../../widgets/opcion_lista.dart';
+import '../../widgets/opcion_icono_verde.dart';
+import '../../widgets/opcion_destructiva.dart';
+import '../../widgets/url_helper.dart';
 import 'DiccionarioView.dart';
 import 'CrearGrupoView.dart';
 import 'VisibilidadArchivosView.dart';
@@ -80,17 +83,6 @@ class _DetallesContactoViewState extends State<DetallesContactoView> {
     super.initState();
     _verificarSiEsContacto();
     _cargarGruposEnComun();
-  }
-
-  String _completarUrl(String url) {
-    if (url.isEmpty) return '';
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
-    if (url.startsWith('/')) {
-      if (kIsWeb) return "http://localhost:3000$url";
-      if (Platform.isAndroid) return "http://10.0.2.2:3000$url";
-      return "http://localhost:3000$url";
-    }
-    return url;
   }
 
   // ═══════════════════════════════════════════════════════
@@ -719,35 +711,46 @@ class _DetallesContactoViewState extends State<DetallesContactoView> {
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                _buildAccionCircular(
+                AccionCircular(
                   icono: Icons.videocam_outlined,
                   texto: 'Video',
                   onTap: _conectandoLlamada ? null : _videollamada,
                   cargando: _conectandoLlamada,
+                  primaryColor: _primary,
+                  surfaceContainerLow: _surfaceContainerLow,
+                  onSurfaceVariant: _onSurfaceVariant,
                 ),
                 const SizedBox(width: 20),
-                _buildAccionCircular(
+                AccionCircular(
                   icono: Icons.menu_book_outlined,
                   texto: 'Diccionario',
                   onTap: widget.esGrupo ? null : _abrirDiccionario,
+                  primaryColor: _primary,
+                  surfaceContainerLow: _surfaceContainerLow,
+                  onSurfaceVariant: _onSurfaceVariant,
                 ),
                 const SizedBox(width: 20),
-                _buildAccionCircular(
+                AccionCircular(
                   icono: Icons.search,
                   texto: 'Buscar',
                   onTap: _buscarEnChat,
+                  primaryColor: _primary,
+                  surfaceContainerLow: _surfaceContainerLow,
+                  onSurfaceVariant: _onSurfaceVariant,
                 ),
               ],
             ),
 
             const SizedBox(height: 32),
 
-            _buildOpcionLista(
+            OpcionLista(
               icono: Icons.notifications_none,
               texto: 'Notificaciones',
               onTap: () {},
+              onSurfaceVariant: _onSurfaceVariant,
+              onSurface: _onSurface,
             ),
-            _buildOpcionLista(
+            OpcionLista(
               icono: Icons.image_outlined,
               texto: 'Visibilidad de archivos multimedia',
               onTap: () {
@@ -769,6 +772,8 @@ class _DetallesContactoViewState extends State<DetallesContactoView> {
                   ),
                 );
               },
+              onSurfaceVariant: _onSurfaceVariant,
+              onSurface: _onSurface,
             ),
 
             const SizedBox(height: 16),
@@ -809,53 +814,67 @@ class _DetallesContactoViewState extends State<DetallesContactoView> {
             if (!widget.esGrupo &&
                 !_cargandoEstadoContacto &&
                 !_esContactoAgregado)
-              _buildOpcionConIconoVerde(
+              OpcionConIconoVerde(
                 icono: Icons.person_add,
                 texto: 'Agregar contacto',
                 subtitulo:
                     'Guárdalo en tus contactos con un nombre personalizado',
                 onTap: _agregarContacto,
+                verde: _verde,
+                onSurface: _onSurface,
+                onSurfaceVariant: _onSurfaceVariant,
               ),
 
-            _buildOpcionConIconoVerde(
+            OpcionConIconoVerde(
               icono: Icons.group_add,
               texto: widget.esGrupo
                   ? 'Añadir participantes'
                   : 'Crear grupo con ${widget.nombre}',
               onTap: _crearGrupo,
+              verde: _verde,
+              onSurface: _onSurface,
+              onSurfaceVariant: _onSurfaceVariant,
             ),
-            _buildOpcionConIconoVerde(
+            OpcionConIconoVerde(
               icono: Icons.group_add_outlined,
               texto: 'Añadir a grupos',
               subtitulo:
                   'Añade este contacto a los grupos a los que perteneces.',
               onTap: () {},
+              verde: _verde,
+              onSurface: _onSurface,
+              onSurfaceVariant: _onSurfaceVariant,
             ),
 
             const SizedBox(height: 8),
 
-            _buildOpcionLista(
+            OpcionLista(
               icono: Icons.favorite_border,
               texto: 'Añadir a Favoritos',
               onTap: () {},
+              onSurfaceVariant: _onSurfaceVariant,
+              onSurface: _onSurface,
             ),
 
             const SizedBox(height: 16),
 
-            _buildOpcionDestructiva(
+            OpcionDestructiva(
               icono: Icons.remove_circle_outline,
               texto: 'Vaciar chat',
               onTap: _vaciarChat,
+              error: _error,
             ),
-            _buildOpcionDestructiva(
+            OpcionDestructiva(
               icono: Icons.block,
               texto: 'Bloquear a ${widget.nombre}',
               onTap: _bloquearContacto,
+              error: _error,
             ),
-            _buildOpcionDestructiva(
+            OpcionDestructiva(
               icono: Icons.thumb_down_outlined,
               texto: 'Reportar a ${widget.nombre}',
               onTap: _reportarContacto,
+              error: _error,
             ),
 
             const SizedBox(height: 40),
@@ -871,7 +890,7 @@ class _DetallesContactoViewState extends State<DetallesContactoView> {
   Widget _buildGrupoEnComunTile(Map<String, dynamic> grupo) {
     final nombre = grupo['nombre'] ?? 'Grupo';
     final cantidad = grupo['cantidadMiembros'] ?? 0;
-    final fotoUrl = _completarUrl(grupo['foto_url'] ?? '');
+    final fotoUrl = UrlHelper.completar(grupo['foto_url'] ?? '');
 
     return InkWell(
       onTap: () {
@@ -940,7 +959,7 @@ class _DetallesContactoViewState extends State<DetallesContactoView> {
   }
 
   Widget _buildAvatar() {
-    final fotoUrl = _completarUrl(widget.fotoUrl ?? '');
+    final fotoUrl = UrlHelper.completar(widget.fotoUrl ?? '');
     return Container(
       width: 120,
       height: 120,
@@ -972,178 +991,6 @@ class _DetallesContactoViewState extends State<DetallesContactoView> {
                 color: _primary,
               ),
             ),
-    );
-  }
-
-  Widget _buildAccionCircular({
-    required IconData icono,
-    required String texto,
-    VoidCallback? onTap,
-    bool cargando = false,
-  }) {
-    final deshabilitado = onTap == null;
-    return Column(
-      children: [
-        InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(999),
-          child: Opacity(
-            opacity: deshabilitado ? 0.5 : 1.0,
-            child: Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(
-                color: _surfaceContainerLow,
-                shape: BoxShape.circle,
-              ),
-              child: cargando
-                  ? Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: _primary,
-                      ),
-                    )
-                  : Icon(icono, color: _primary, size: 24),
-            ),
-          ),
-        ),
-        const SizedBox(height: 6),
-        Text(
-          texto,
-          style: TextStyle(
-            fontSize: 12,
-            color: _onSurfaceVariant,
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildOpcionLista({
-    required IconData icono,
-    required String texto,
-    String? subtitulo,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-        child: Row(
-          children: [
-            Icon(icono, color: _onSurfaceVariant, size: 26),
-            const SizedBox(width: 20),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    texto,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                      color: _onSurface,
-                    ),
-                  ),
-                  if (subtitulo != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitulo,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: _onSurfaceVariant,
-                        height: 1.3,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildOpcionConIconoVerde({
-    required IconData icono,
-    required String texto,
-    String? subtitulo,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(color: _verde, shape: BoxShape.circle),
-              child: Icon(icono, color: Colors.white, size: 22),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    texto,
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
-                      color: _onSurface,
-                    ),
-                  ),
-                  if (subtitulo != null) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitulo,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: _onSurfaceVariant,
-                        height: 1.3,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildOpcionDestructiva({
-    required IconData icono,
-    required String texto,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-        child: Row(
-          children: [
-            Icon(icono, color: _error, size: 26),
-            const SizedBox(width: 20),
-            Expanded(
-              child: Text(
-                texto,
-                style: TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w500,
-                  color: _error,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

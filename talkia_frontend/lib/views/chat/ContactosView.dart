@@ -1,11 +1,11 @@
-import 'dart:io';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/chat_viewmodel.dart';
 import '../../data/services/Usuario_Service.dart';
 import '../../data/models/Usuario_Model.dart';
+import '../../widgets/avatar_persona.dart';
+import '../../widgets/url_helper.dart';
 import 'ChatView.dart';
 
 class ContactosView extends StatefulWidget {
@@ -23,18 +23,6 @@ class _ContactosViewState extends State<ContactosView> {
   void initState() {
     super.initState();
     _cargarUsuarios();
-  }
-
-  // ═══════════════ HELPER: COMPLETAR URL ═══════════════
-  String _completarUrl(String url) {
-    if (url.isEmpty) return '';
-    if (url.startsWith('http://') || url.startsWith('https://')) return url;
-    if (url.startsWith('/')) {
-      if (kIsWeb) return "http://localhost:3000$url";
-      if (Platform.isAndroid) return "http://10.0.2.2:3000$url";
-      return "http://localhost:3000$url";
-    }
-    return url;
   }
 
   Future<void> _cargarUsuarios() async {
@@ -107,7 +95,7 @@ class _ContactosViewState extends State<ContactosView> {
               itemCount: _usuarios.length,
               itemBuilder: (context, index) {
                 final usuario = _usuarios[index];
-                final fotoUrl = _completarUrl(usuario.fotoUrl ?? '');
+                final fotoUrl = UrlHelper.completar(usuario.fotoUrl ?? '');
 
                 return Container(
                   margin: const EdgeInsets.only(bottom: 8),
@@ -135,9 +123,11 @@ class _ContactosViewState extends State<ContactosView> {
                                 width: 40,
                                 height: 40,
                                 errorBuilder: (_, __, ___) =>
-                                    _avatarPersona(),
+                                    const AvatarPersona(
+                                      color: Color(0xFF4F46E5),
+                                    ),
                               )
-                            : _avatarPersona(),
+                            : const AvatarPersona(color: Color(0xFF4F46E5)),
                       ),
                     ),
                     title: Text("${usuario.nombre} ${usuario.apellido}"),
@@ -147,17 +137,6 @@ class _ContactosViewState extends State<ContactosView> {
                 );
               },
             ),
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════
-  //  AVATAR PERSONA (FALLBACK)
-  // ═══════════════════════════════════════════════════════
-  Widget _avatarPersona() {
-    return const Icon(
-      Icons.person,
-      color: Color(0xFF4F46E5),
-      size: 22,
     );
   }
 }
