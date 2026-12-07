@@ -5,6 +5,7 @@ import 'package:http/http.dart' as http;
 import '../models/Mensaje_Model.dart';
 import '../models/Conversacion_Model.dart';
 import 'dart:io';
+import 'dart:typed_data';
 
 class ChatService {
   static String get baseUrl {
@@ -223,12 +224,82 @@ class ChatService {
     }
   }
 
-  static Future<void> eliminarMensaje(String mensajeId) async {
+  static Future<void> eliminarMensaje(
+    String mensajeId,
+    String userId,
+    bool paraTodos,
+  ) async {
     final response = await http.delete(
       Uri.parse("$baseUrl/mensaje/$mensajeId"),
+      headers: {"Content-Type": "application/json"},
+      body: jsonEncode({"userId": userId, "paraTodos": paraTodos}),
     );
     if (response.statusCode != 200) {
       throw Exception("Error al eliminar mensaje");
+    }
+  }
+
+  // Envío de audio por bytes (para Web)
+  static Future<MensajeModel> enviarMensajeAudioBytes({
+    required String conversacionId,
+    required String remitenteId,
+    required Uint8List audioBytes,
+    required String nombreArchivo,
+  }) async {
+    final request = http.MultipartRequest(
+      "POST",
+      Uri.parse("$baseUrl/mensaje-audio"),
+    );
+
+    request.fields["conversacionId"] = conversacionId;
+    request.fields["remitenteId"] = remitenteId;
+    request.files.add(
+      http.MultipartFile.fromBytes(
+        "audio",
+        audioBytes,
+        filename: nombreArchivo,
+      ),
+    );
+
+    final response = await request.send();
+    final responseBody = await response.stream.bytesToString();
+    var data = jsonDecode(responseBody);
+
+    if (response.statusCode == 201) {
+      if (data['audioUrl'] != null) {
+        String audioUrl = data['audioUrl'];
+        if (audioUrl.startsWith('/')) {
+          data['audioUrl'] = "$audioBaseUrl$audioUrl";
+        }
+      }
+      return MensajeModel.fromJson(data);
+    } else {
+      throw Exception(data["error"] ?? "Error al enviar audio");
+    }
+  }
+
+  static Future<MensajeModel> transcribirMensajeAudio({
+    required String mensajeId,
+    required String userId,
+  }) async {
+    final response = await http.post(
+      Uri.parse("$baseUrl/mensaje/$mensajeId/transcribir"),
+      headers: {"Content-Type": "application/json"},
+      body: jsonEncode({"userId": userId}),
+    );
+
+    var data = jsonDecode(response.body);
+
+    if (response.statusCode == 200) {
+      if (data['audioUrl'] != null) {
+        String audioUrl = data['audioUrl'];
+        if (audioUrl.startsWith('/')) {
+          data['audioUrl'] = "$audioBaseUrl$audioUrl";
+        }
+      }
+      return MensajeModel.fromJson(data);
+    } else {
+      throw Exception(data["error"] ?? "Error al transcribir audio");
     }
   }
 }

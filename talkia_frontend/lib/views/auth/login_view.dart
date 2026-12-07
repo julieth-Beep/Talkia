@@ -1,14 +1,13 @@
-import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import 'package:google_fonts/google_fonts.dart';
-import '../../viewmodels/auth_viewmodel.dart';
-import 'registro_view.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
-import 'package:google_sign_in/google_sign_in.dart';
-import '../home/InicioIngreso.dart';
-import 'recuperarContraseña_view.dart';
-import 'google_web_button.dart';
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
+import '../../viewmodels/auth_viewmodel.dart';
 import '../admin/AdminHomeView.dart';
+import '../home/InicioIngreso.dart';
+import 'google_web_button.dart';
+import 'recuperarContraseña_view.dart';
+import 'registro_view.dart';
 
 class LoginView extends StatefulWidget {
   const LoginView({super.key});
@@ -22,13 +21,15 @@ class _LoginViewState extends State<LoginView> {
   final _correoController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _yaNavego = false;
-  bool _obscurePassword = true; 
+  bool _obscurePassword = true;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<AuthViewModel>().inicializarGoogleSignIn();
+      if (mounted) {
+        context.read<AuthViewModel>().inicializarGoogleSignIn();
+      }
     });
   }
 
@@ -103,7 +104,7 @@ class _LoginViewState extends State<LoginView> {
       hintText: hintText,
       hintStyle: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 15),
       filled: true,
-      fillColor: const Color(0xFFF3F4F6), 
+      fillColor: const Color(0xFFF3F4F6),
       contentPadding: const EdgeInsets.symmetric(vertical: 20, horizontal: 20),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
@@ -115,12 +116,14 @@ class _LoginViewState extends State<LoginView> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(16),
-        borderSide: const BorderSide(color: Color(0xFF0B193C), width: 1.5), 
+        borderSide: const BorderSide(color: Color(0xFF0B193C), width: 1.5),
       ),
       suffixIcon: isPassword
           ? IconButton(
               icon: Icon(
-                _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                _obscurePassword
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
                 color: const Color(0xFF9CA3AF),
               ),
               onPressed: () {
@@ -136,23 +139,22 @@ class _LoginViewState extends State<LoginView> {
   // Formulario reutilizable (para PC y Móvil)
   Widget _buildFormulario(bool isDesktop) {
     const Color darkBlue = Color(0xFF0B193C);
+    final isLoading = context.watch<AuthViewModel>().isLoading;
 
     return Form(
       key: _formKey,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.center,
-        // En PC, los Spacers centran el formulario verticalmente.
-        // En móvil, no los usamos para que fluya normal.
         children: [
-          if (isDesktop) const Spacer(flex: 1), // Centrado vertical para PC
+          if (isDesktop) const Spacer(flex: 1),
 
           // --- TÍTULOS ---
           Text(
             'Welcome Back',
             textAlign: TextAlign.center,
             style: GoogleFonts.montserrat(
-              fontSize: isDesktop ? 38 : 32, 
-              fontWeight: FontWeight.w900, 
+              fontSize: isDesktop ? 38 : 32,
+              fontWeight: FontWeight.w900,
               color: darkBlue,
               height: 1.1,
               letterSpacing: -1.0,
@@ -168,8 +170,8 @@ class _LoginViewState extends State<LoginView> {
               height: 1.4,
             ),
           ),
-          
-          const SizedBox(height: 36), 
+
+          const SizedBox(height: 36),
 
           // --- CAMPOS DE TEXTO ---
           TextFormField(
@@ -209,7 +211,7 @@ class _LoginViewState extends State<LoginView> {
                     width: 20,
                     height: 20,
                     child: Checkbox(
-                      value: false, 
+                      value: false,
                       onChanged: (value) {},
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(4),
@@ -249,17 +251,17 @@ class _LoginViewState extends State<LoginView> {
               ),
             ],
           ),
-          
-          const SizedBox(height: 36), 
+
+          const SizedBox(height: 36),
 
           // --- BOTÓN DE LOG IN ---
           SizedBox(
             width: double.infinity,
             height: 56,
             child: ElevatedButton(
-              onPressed: context.watch<AuthViewModel>().isLoading ? null : _submit,
+              onPressed: isLoading ? null : _submit,
               style: ElevatedButton.styleFrom(
-                backgroundColor: darkBlue, 
+                backgroundColor: darkBlue,
                 foregroundColor: Colors.white,
                 disabledBackgroundColor: darkBlue.withOpacity(0.6),
                 shape: RoundedRectangleBorder(
@@ -267,11 +269,14 @@ class _LoginViewState extends State<LoginView> {
                 ),
                 elevation: 0,
               ),
-              child: context.watch<AuthViewModel>().isLoading
+              child: isLoading
                   ? const SizedBox(
                       height: 24,
                       width: 24,
-                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                      child: CircularProgressIndicator(
+                        color: Colors.white,
+                        strokeWidth: 2,
+                      ),
                     )
                   : const Text(
                       'Log In',
@@ -282,8 +287,7 @@ class _LoginViewState extends State<LoginView> {
                     ),
             ),
           ),
-          
-          // En móvil, el Spacer empuja Google hacia abajo. En PC, lo dejamos estático.
+
           if (!isDesktop) const Spacer(flex: 2) else const SizedBox(height: 40),
 
           // --- SIGN IN WITH (Google) ---
@@ -306,11 +310,11 @@ class _LoginViewState extends State<LoginView> {
           const SizedBox(height: 20),
 
           kIsWeb
-              ? const _BotonGoogleWeb() 
+              ? const _BotonGoogleWeb()
               : _buildSocialButton(
                   icon: Icons.g_mobiledata,
-                  color: const Color(0xFFDB4437), 
-                  onTap: context.watch<AuthViewModel>().isLoading ? () {} : _iniciarSesionGoogle,
+                  color: const Color(0xFFDB4437),
+                  onTap: isLoading ? () {} : _iniciarSesionGoogle,
                 ),
 
           const SizedBox(height: 24),
@@ -344,7 +348,7 @@ class _LoginViewState extends State<LoginView> {
             ],
           ),
 
-          if (isDesktop) const Spacer(flex: 1), // Centrado vertical para PC
+          if (isDesktop) const Spacer(flex: 1),
         ],
       ),
     );
@@ -361,24 +365,18 @@ class _LoginViewState extends State<LoginView> {
     }
 
     return Scaffold(
-      backgroundColor: Colors.white, 
+      backgroundColor: Colors.white,
       body: LayoutBuilder(
         builder: (context, constraints) {
-          // Detectar si es modo PC (pantallas mayores a 800px)
           final isDesktop = constraints.maxWidth > 800;
 
-          // ==========================================
-          // DISEÑO PARA COMPUTADORA (Layout de 2 columnas)
-          // ==========================================
           if (isDesktop) {
             return Row(
               children: [
-                // ---- IMAGEN CON CURVA A LA DERECHA ----
-                // Cambia flex: 4 por flex: 5 si quieres la imagen más ancha.
                 Expanded(
-                  flex: 4, // 44.4% de la pantalla
+                  flex: 4,
                   child: ClipPath(
-                    clipper: _CurvedRightClipper(), // <-- CURVA MIRANDO A LA DERECHA
+                    clipper: _CurvedRightClipper(),
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
@@ -386,7 +384,6 @@ class _LoginViewState extends State<LoginView> {
                           'https://cdn.cosmos.so/5387cba3-e248-4b78-b009-0c26ee869279?format=webp',
                           fit: BoxFit.cover,
                         ),
-                        // Texto de CINEMA opcional
                         const Center(
                           child: Text(
                             "T A L K I A",
@@ -398,20 +395,28 @@ class _LoginViewState extends State<LoginView> {
                             ),
                           ),
                         ),
-                        // Botón flotante
                         Positioned(
                           top: 40,
                           left: 40,
                           child: TextButton.icon(
                             onPressed: () => Navigator.pop(context),
-                            icon: const Icon(Icons.arrow_back, color: Colors.white, size: 20),
+                            icon: const Icon(
+                              Icons.arrow_back,
+                              color: Colors.white,
+                              size: 20,
+                            ),
                             label: const Text(
                               'Volver al inicio',
-                              style: TextStyle(color: Colors.white, fontSize: 16),
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                              ),
                             ),
                             style: TextButton.styleFrom(
                               backgroundColor: Colors.black.withOpacity(0.3),
-                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(30),
+                              ),
                             ),
                           ),
                         ),
@@ -419,33 +424,30 @@ class _LoginViewState extends State<LoginView> {
                     ),
                   ),
                 ),
-
-                // ---- FORMULARIO ----
                 Expanded(
-                  flex: 5, // 55.5% de la pantalla
+                  flex: 5,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 60.0, vertical: 40.0),
-                    child: _buildFormulario(true), // Llamamos al formulario centrado
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 60.0,
+                      vertical: 40.0,
+                    ),
+                    child: _buildFormulario(true),
                   ),
                 ),
               ],
             );
           }
 
-          // ==========================================
-          // DISEÑO PARA MÓVIL (El que ya teníamos)
-          // ==========================================
           return SingleChildScrollView(
             child: ConstrainedBox(
               constraints: BoxConstraints(minHeight: constraints.maxHeight),
               child: IntrinsicHeight(
                 child: Column(
                   children: [
-                    // Imagen superior
                     Container(
                       width: double.infinity,
-                      height: constraints.maxHeight * 0.28, 
-                      color: const Color(0xFFF3F4F6), 
+                      height: constraints.maxHeight * 0.28,
+                      color: const Color(0xFFF3F4F6),
                       child: Stack(
                         fit: StackFit.expand,
                         children: [
@@ -454,7 +456,11 @@ class _LoginViewState extends State<LoginView> {
                             fit: BoxFit.cover,
                             errorBuilder: (context, error, stackTrace) {
                               return const Center(
-                                child: Icon(Icons.broken_image, color: Colors.grey, size: 50),
+                                child: Icon(
+                                  Icons.broken_image,
+                                  color: Colors.grey,
+                                  size: 50,
+                                ),
                               );
                             },
                           ),
@@ -476,12 +482,16 @@ class _LoginViewState extends State<LoginView> {
                                 padding: const EdgeInsets.only(left: 8, top: 8),
                                 child: TextButton.icon(
                                   onPressed: () => Navigator.pop(context),
-                                  icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 18),
+                                  icon: const Icon(
+                                    Icons.arrow_back_ios_new,
+                                    color: Colors.white,
+                                    size: 18,
+                                  ),
                                   label: const Text(
                                     'Back',
                                     style: TextStyle(
-                                      color: Colors.white, 
-                                      fontSize: 16, 
+                                      color: Colors.white,
+                                      fontSize: 16,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
@@ -492,11 +502,9 @@ class _LoginViewState extends State<LoginView> {
                         ],
                       ),
                     ),
-
-                    // Tarjeta blanca inferior
                     Expanded(
                       child: Transform.translate(
-                        offset: const Offset(0, -30), 
+                        offset: const Offset(0, -30),
                         child: Container(
                           width: double.infinity,
                           decoration: const BoxDecoration(
@@ -506,8 +514,11 @@ class _LoginViewState extends State<LoginView> {
                               topRight: Radius.circular(32),
                             ),
                           ),
-                          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 30.0),
-                          child: _buildFormulario(false), 
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 24.0,
+                            vertical: 30.0,
+                          ),
+                          child: _buildFormulario(false),
                         ),
                       ),
                     ),
@@ -550,29 +561,19 @@ class _LoginViewState extends State<LoginView> {
   }
 }
 
-// ==========================================
-// CLASE PARA HACER LA CURVA A LA DERECHA (Invasiva)
-// ==========================================
 class _CurvedRightClipper extends CustomClipper<Path> {
   @override
   Path getClip(Size size) {
     Path path = Path();
-    
-    // Empezamos en la esquina superior izquierda
     path.lineTo(0, 0);
-    // Bajamos recto por el lado izquierdo
     path.lineTo(0, size.height);
-    
-    // Vamos hacia la derecha hasta la base
     path.lineTo(size.width, size.height);
-    
-    // Hacemos la curva cóncava hacia la derecha (se mete hacia la imagen)
-    // Empezamos desde abajo a la derecha (size.width, size.height)
     path.quadraticBezierTo(
-      size.width - 80, size.height * 0.5, // Punto de control (hacia la izquierda)
-      size.width, 0,                      // Termina en la esquina superior derecha
+      size.width - 80,
+      size.height * 0.5,
+      size.width,
+      0,
     );
-
     path.close();
     return path;
   }
@@ -586,6 +587,13 @@ class _BotonGoogleWeb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final listo = context.watch<AuthViewModel>().googleListo;
+    if (!listo) {
+      return const SizedBox(
+        height: 44,
+        child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+      );
+    }
     return buildGoogleWebButton();
   }
 }

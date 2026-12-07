@@ -77,6 +77,14 @@ class MensajeRepository {
     if (!doc.exists) throw new Error("Mensaje no encontrado");
     await docRef.delete();
   }
+
+  static async ocultarParaUsuario(mensajeId, userId) {
+    const docRef = db.collection("mensajes").doc(mensajeId);
+    // Agregamos el userId al array 'ocultos'
+    await docRef.update({
+      ocultos: admin.firestore.FieldValue.arrayUnion(userId)
+    });
+  }
 }
 
 module.exports = MensajeRepository;

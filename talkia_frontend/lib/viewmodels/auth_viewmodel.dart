@@ -1,19 +1,26 @@
-import 'package:flutter/material.dart';
 import 'dart:async';
 import 'dart:io';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
 import '../data/models/Usuario_Model.dart';
 import '../data/services/Usuario_Service.dart';
-import 'package:google_sign_in/google_sign_in.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 
 class AuthViewModel extends ChangeNotifier {
   bool _isLoading = false;
   String? _errorMessage;
   UsuarioModel? _usuario;
+  String? _token;
+
+  bool _googleInicializado = false;
+  bool _googleListo = false;
+  StreamSubscription<GoogleSignInAuthenticationEvent>? _googleSub;
 
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   UsuarioModel? get usuario => _usuario;
+  String? get token => _token;
+  bool get googleListo => _googleListo;
 
   void clearError() {
     _errorMessage = null;
@@ -41,9 +48,6 @@ class AuthViewModel extends ChangeNotifier {
       return false;
     }
   }
-
-  String? _token;
-  String? get token => _token;
 
   Future<bool> iniciarSesion({
     required String correo,
@@ -89,7 +93,6 @@ class AuthViewModel extends ChangeNotifier {
 
   // ─── CERRAR SESIÓN ──────────────────────────────────────
   Future<void> cerrarSesion() async {
-    // Cerrar sesión de Google (por si inició con Google)
     try {
       final googleSignIn = GoogleSignIn.instance;
       await googleSignIn.signOut();
@@ -97,13 +100,11 @@ class AuthViewModel extends ChangeNotifier {
       // Si no había sesión de Google, ignorar
     }
 
-    // Limpiar todo el estado local
     _usuario = null;
     _token = null;
     _errorMessage = null;
     _isLoading = false;
 
-    // Notificar a la UI
     notifyListeners();
   }
 
@@ -118,45 +119,52 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  bool _googleInicializado = false;
-  StreamSubscription<GoogleSignInAuthenticationEvent>? _googleSub;
-
   // Se llama SIEMPRE al iniciar la pantalla de login (Web y móvil)
-  // Configura el SDK y activa el listener que detecta cuando el usuario
-  // completa el login desde el botón renderizado por Google (Web)
   Future<void> inicializarGoogleSignIn() async {
-    if (_googleInicializado) return;
-
-    final googleSignIn = GoogleSignIn.instance;
-
-    if (kIsWeb) {
-      await googleSignIn.initialize(
-        clientId:
-            "61499064639-ploo04oufa9dtqh2a5eibpovg7nlpr2o.apps.googleusercontent.com",
-      );
-    } else {
-      await googleSignIn.initialize(
-        serverClientId:
-            "61499064639-ploo04oufa9dtqh2a5eibpovg7nlpr2o.apps.googleusercontent.com",
-      );
+    if (_googleInicializado) {
+      if (!_googleListo) {
+        _googleListo = true;
+        notifyListeners();
+      }
+      return;
     }
 
-    // 👇 LISTENER SOLO EN WEB
-    if (kIsWeb) {
-      _googleSub = googleSignIn.authenticationEvents.listen(
-        (event) async {
-          if (event is GoogleSignInAuthenticationEventSignIn) {
-            await _procesarLoginGoogle(event.user);
-          }
-        },
-        onError: (error) {
-          _setError("Error con Google: $error");
-        },
-      );
-    }
+    try {
+      final googleSignIn = GoogleSignIn.instance;
 
-    _googleInicializado = true;
-    notifyListeners();
+      if (kIsWeb) {
+        await googleSignIn.initialize(
+          clientId:
+              "61499064639-ploo04oufa9dtqh2a5eibpovg7nlpr2o.apps.googleusercontent.com",
+        );
+      } else {
+        await googleSignIn.initialize(
+          serverClientId:
+              "61499064639-ploo04oufa9dtqh2a5eibpovg7nlpr2o.apps.googleusercontent.com",
+        );
+      }
+
+      // 👇 LISTENER SOLO EN WEB
+      if (kIsWeb) {
+        _googleSub = googleSignIn.authenticationEvents.listen(
+          (event) async {
+            if (event is GoogleSignInAuthenticationEventSignIn) {
+              await _procesarLoginGoogle(event.user);
+            }
+          },
+          onError: (error) {
+            _setError("Error con Google: $error");
+          },
+        );
+      }
+
+      _googleInicializado = true;
+    } catch (e) {
+      _errorMessage = "Error al inicializar Google Sign-In: $e";
+    } finally {
+      _googleListo = true;
+      notifyListeners();
+    }
   }
 
   // Se usa SOLO en Android/iOS, disparado por tu propio botón

@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../viewmodels/chat_viewmodel.dart';
+import '../../viewmodels/auth_viewmodel.dart'; // 👈 Importamos AuthViewModel para sacar el ID del usuario
 
 class VisibilidadArchivosView extends StatefulWidget {
   final String conversacionId;
@@ -104,7 +105,6 @@ class _VisibilidadArchivosViewState extends State<VisibilidadArchivosView> {
                 ),
               ),
             ),
-          // 👈 Botón de eliminar cuando hay seleccionados
           if (_seleccionando && _seleccionados.isNotEmpty)
             IconButton(
               icon: Icon(Icons.delete_outline, color: _error),
@@ -115,7 +115,6 @@ class _VisibilidadArchivosViewState extends State<VisibilidadArchivosView> {
       ),
       body: Column(
         children: [
-          // ─── Cabecera "TAMAÑO" ───
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
             child: Row(
@@ -160,14 +159,12 @@ class _VisibilidadArchivosViewState extends State<VisibilidadArchivosView> {
 
                       return GestureDetector(
                         onTap: () {
-                          // 👈 Si NO estamos en modo selección, activarlo y marcar este
                           if (!_seleccionando) {
                             setState(() {
                               _seleccionando = true;
                               _seleccionados.add(key);
                             });
                           } else {
-                            // Ya en modo selección → alternar
                             setState(() {
                               if (seleccionado) {
                                 _seleccionados.remove(key);
@@ -208,7 +205,6 @@ class _VisibilidadArchivosViewState extends State<VisibilidadArchivosView> {
                                 ),
                               ),
                             ),
-                            // 👈 Casillita arriba a la derecha (solo en modo selección)
                             if (_seleccionando)
                               Positioned(
                                 top: 4,
@@ -246,7 +242,6 @@ class _VisibilidadArchivosViewState extends State<VisibilidadArchivosView> {
                                   ),
                                 ),
                               ),
-                            // Overlay verde/azul cuando está seleccionado
                             if (seleccionado)
                               IgnorePointer(
                                 child: Container(
@@ -261,12 +256,6 @@ class _VisibilidadArchivosViewState extends State<VisibilidadArchivosView> {
           ),
         ],
       ),
-    );
-  }
-
-  void _reproducirAudio(String url) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text("Reproducir: $url")),
     );
   }
 
@@ -303,6 +292,11 @@ class _VisibilidadArchivosViewState extends State<VisibilidadArchivosView> {
     if (confirmado != true) return;
 
     final chatVM = context.read<ChatViewModel>();
+    final auth = context.read<AuthViewModel>(); // 👈 Obtenemos el usuario
+    final usuarioId = auth.usuario?.id;
+
+    if (usuarioId == null) return;
+
     final urlsAEliminar = _seleccionados.toList();
 
     int eliminados = 0;
@@ -318,7 +312,14 @@ class _VisibilidadArchivosViewState extends State<VisibilidadArchivosView> {
         errores++;
         continue;
       }
-      final ok = await chatVM.eliminarMensaje(mensaje.id!);
+      
+      // 👈 AQUÍ ESTÁ LA CORRECCIÓN: Pasamos el ID del usuario y true (para todos)
+      final ok = await chatVM.eliminarMensaje(
+        mensaje.id!, 
+        usuarioId, 
+        true // true = Eliminar para todos (ya que es desde la galería)
+      );
+      
       if (ok) {
         eliminados++;
       } else {

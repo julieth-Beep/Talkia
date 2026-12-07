@@ -1,7 +1,7 @@
-import 'package:flutter/material.dart';
-import 'package:just_audio/just_audio.dart';
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import 'package:just_audio/just_audio.dart';
 
 class AudioPlayerBubble extends StatefulWidget {
   final String audioUrl;
@@ -21,25 +21,42 @@ class _AudioPlayerBubbleState extends State<AudioPlayerBubble> {
   final AudioPlayer _player = AudioPlayer();
   bool _reproduciendo = false;
   bool _cargando = false;
+  bool _urlCargada = false;
   Duration _duracion = Duration.zero;
   Duration _posicion = Duration.zero;
 
-  /// Construye la URL completa según la plataforma
   String _getFullUrl() {
     String url = widget.audioUrl;
 
-    // Si ya es URL completa, la devuelve tal cual
     if (url.startsWith('http://') || url.startsWith('https://')) {
       return url;
     }
 
-    // Si es ruta relativa, le agrega el servidor
     if (!kIsWeb && Platform.isAndroid) {
-      // Emulador Android
       return "http://10.0.2.2:3000$url";
     } else {
-      // Web, iOS, Desktop
       return "http://localhost:3000$url";
+    }
+  }
+
+  Future<void> _cargarMetadatosSiHaceFalta() async {
+    if (_urlCargada) return;
+    final fullUrl = _getFullUrl();
+    if (fullUrl.isEmpty) return;
+
+    try {
+      setState(() => _cargando = true);
+      final dur = await _player.setUrl(fullUrl);
+      _urlCargada = true;
+      if (mounted && dur != null) {
+        setState(() => _duracion = dur);
+      }
+    } catch (e) {
+      debugPrint("⚠️ No se pudo precargar duración del audio: $e");
+    } finally {
+      if (mounted) {
+        setState(() => _cargando = false);
+      }
     }
   }
 
@@ -47,30 +64,58 @@ class _AudioPlayerBubbleState extends State<AudioPlayerBubble> {
   void initState() {
     super.initState();
 
-    // Escucha el estado del reproductor (play/pause/buffering)
-    _player.playerStateStream.listen((state) {
-      if (mounted) {
-        setState(() {
-          _reproduciendo = state.playing;
-          _cargando = state.processingState == ProcessingState.loading ||
-              state.processingState == ProcessingState.buffering;
-        });
+    _player.playerStateStream.listen((state) async {
+      if (!mounted) return;
+
+      if (state.processingState == ProcessingState.completed) {
+        await _player.pause();
+        await _player.seek(Duration.zero);
+        if (mounted) {
+          setState(() {
+            _reproduciendo = false;
+            _cargando = false;
+            _posicion = Duration.zero;
+          });
+        }
+        return;
       }
+
+      setState(() {
+        _reproduciendo = state.playing;
+        _cargando = state.processingState == ProcessingState.loading ||
+            state.processingState == ProcessingState.buffering;
+      });
     });
 
-    // Escucha la duración total del audio
     _player.durationStream.listen((d) {
       if (mounted && d != null) {
         setState(() => _duracion = d);
       }
     });
 
-    // Escucha la posición actual
     _player.positionStream.listen((p) {
-      if (mounted) {
+      if (!mounted) return;
+      if (_duracion > Duration.zero && p >= _duracion) {
+        setState(() => _posicion = _duracion);
+      } else {
         setState(() => _posicion = p);
       }
     });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _cargarMetadatosSiHaceFalta();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant AudioPlayerBubble oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.audioUrl != widget.audioUrl) {
+      _urlCargada = false;
+      _duracion = Duration.zero;
+      _posicion = Duration.zero;
+      _cargarMetadatosSiHaceFalta();
+    }
   }
 
   Future<void> _togglePlay() async {
@@ -82,10 +127,21 @@ class _AudioPlayerBubbleState extends State<AudioPlayerBubble> {
     }
 
     try {
-      final fullUrl = _getFullUrl();
-      debugPrint("🎵 Reproduciendo: $fullUrl");
+      if (!_urlCargada) {
+        final fullUrl = _getFullUrl();
+        debugPrint("🎵 Reproduciendo: $fullUrl");
+        final dur = await _player.setUrl(fullUrl);
+        _urlCargada = true;
+        if (mounted && dur != null) {
+          setState(() => _duracion = dur);
+        }
+      }
 
-      await _player.setUrl(fullUrl);
+      if (_duracion > Duration.zero && _posicion >= _duracion) {
+        await _player.seek(Duration.zero);
+        if (mounted) setState(() => _posicion = Duration.zero);
+      }
+
       await _player.play();
     } catch (e) {
       debugPrint("❌ Error al reproducir: $e");
@@ -111,7 +167,6 @@ class _AudioPlayerBubbleState extends State<AudioPlayerBubble> {
 
   @override
   Widget build(BuildContext context) {
-    // Color del texto/íconos según si es mensaje propio o del otro
     final color = widget.esPropio ? Colors.white : Colors.black87;
 
     return Container(
@@ -120,7 +175,6 @@ class _AudioPlayerBubbleState extends State<AudioPlayerBubble> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          // Botón Play/Pause
           IconButton(
             icon: _cargando
                 ? SizedBox(
@@ -137,8 +191,6 @@ class _AudioPlayerBubbleState extends State<AudioPlayerBubble> {
                   ),
             onPressed: _cargando ? null : _togglePlay,
           ),
-
-          // Slider de progreso
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -167,14 +219,12 @@ class _AudioPlayerBubbleState extends State<AudioPlayerBubble> {
                         : null,
                   ),
                 ),
-
-                // Tiempo actual / duración
                 Text(
                   _duracion.inMilliseconds > 0
                       ? "${_formatear(_posicion)} / ${_formatear(_duracion)}"
                       : "00:00 / 00:00",
                   style: TextStyle(
-                    color: color.withOpacity(0.7),
+                    color: color.withOpacity(0.75),
                     fontSize: 11,
                   ),
                 ),

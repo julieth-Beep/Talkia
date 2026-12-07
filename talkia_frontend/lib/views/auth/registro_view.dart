@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:google_fonts/google_fonts.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 import 'login_view.dart';
-import 'completarPerfil_view.dart'; // ajusta el nombre del archivo si es distinto
+import 'completarPerfil_view.dart'; 
 
 class RegistroView extends StatefulWidget {
   const RegistroView({Key? key}) : super(key: key);
@@ -20,11 +21,12 @@ class _RegistroViewState extends State<RegistroView> {
   final _password2Controller = TextEditingController();
 
   bool _mostrarConfirmar = false;
+  bool _obscurePassword = true;
+  bool _obscurePassword2 = true;
 
   @override
   void initState() {
     super.initState();
-    // Muestra el campo "confirmar contraseña" en cuanto empieza a escribir la contraseña
     _passwordController.addListener(() {
       final debeMostrar = _passwordController.text.isNotEmpty;
       if (debeMostrar != _mostrarConfirmar) {
@@ -59,7 +61,6 @@ class _RegistroViewState extends State<RegistroView> {
 
       if (exito) {
         final usuarioId = viewModel.usuario?.id;
-        // Va directo a completar perfil, llevando el id del usuario recién creado
         Navigator.pushReplacement(
           context,
           MaterialPageRoute(
@@ -77,248 +78,411 @@ class _RegistroViewState extends State<RegistroView> {
     }
   }
 
-  InputDecoration _buildInputDecoration(String hintText, IconData icon) {
+  InputDecoration _buildInputDecoration({
+    required String hintText,
+    bool isPassword = false,
+    bool isSecondPassword = false,
+  }) {
     return InputDecoration(
       hintText: hintText,
-      hintStyle: const TextStyle(color: Color(0xFF76777D)),
-      prefixIcon: Icon(icon, color: const Color(0xFF76777D)),
+      hintStyle: const TextStyle(color: Color(0xFF9CA3AF), fontSize: 15),
       filled: true,
-      fillColor: Colors.white,
-      contentPadding: const EdgeInsets.symmetric(vertical: 16.0, horizontal: 16.0),
+      fillColor: const Color(0xFFF3F4F6), 
+      contentPadding: const EdgeInsets.symmetric(vertical: 16, horizontal: 20), // Reducido un poco
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Color(0xFFC6C6CD)),
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-        borderSide: BorderSide(color: Colors.black.withOpacity(0.1)),
+        borderRadius: BorderRadius.circular(16),
+        borderSide: BorderSide.none,
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(8),
-        borderSide: const BorderSide(color: Color(0xFF00687A), width: 2),
+        borderRadius: BorderRadius.circular(16),
+        borderSide: const BorderSide(color: Color(0xFF0B193C), width: 1.5), 
+      ),
+      suffixIcon: isPassword
+          ? IconButton(
+              icon: Icon(
+                _obscurePassword ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                color: const Color(0xFF9CA3AF),
+              ),
+              onPressed: () {
+                setState(() {
+                  _obscurePassword = !_obscurePassword;
+                });
+              },
+            )
+          : isSecondPassword
+              ? IconButton(
+                  icon: Icon(
+                    _obscurePassword2 ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                    color: const Color(0xFF9CA3AF),
+                  ),
+                  onPressed: () {
+                    setState(() {
+                      _obscurePassword2 = !_obscurePassword2;
+                    });
+                  },
+                )
+              : null,
+    );
+  }
+
+  Widget _buildFormulario(bool isDesktop) {
+    const Color darkBlue = Color(0xFF0B193C);
+
+    return Form(
+      key: _formKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Text(
+            'Crea tu cuenta',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.montserrat(
+              fontSize: isDesktop ? 36 : 32, 
+              fontWeight: FontWeight.w900, 
+              color: darkBlue,
+              height: 1.1,
+              letterSpacing: -1.0,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            'Únete a Talkia para conectar con el mundo.',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: isDesktop ? 16 : 15,
+              color: const Color(0xFF6B7280),
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 24), // Reducido de 32 a 24
+
+          TextFormField(
+            controller: _nombreController,
+            decoration: _buildInputDecoration(hintText: 'Ingresa tu nombre'),
+            validator: (value) => value == null || value.isEmpty ? 'Ingresa tu nombre' : null,
+          ),
+          const SizedBox(height: 12), // Reducido de 16 a 12
+
+          TextFormField(
+            controller: _apellidoController,
+            decoration: _buildInputDecoration(hintText: 'Ingresa tu apellido'),
+            validator: (value) => value == null || value.isEmpty ? 'Ingresa tu apellido' : null,
+          ),
+          const SizedBox(height: 12),
+
+          TextFormField(
+            controller: _correoController,
+            keyboardType: TextInputType.emailAddress,
+            decoration: _buildInputDecoration(hintText: 'tu@correo.com'),
+            validator: (value) {
+              if (value == null || value.isEmpty) return 'Ingresa tu correo';
+              if (!value.contains('@')) return 'Correo no válido';
+              return null;
+            },
+          ),
+          const SizedBox(height: 12),
+
+          TextFormField(
+            controller: _passwordController,
+            obscureText: _obscurePassword,
+            decoration: _buildInputDecoration(hintText: 'Contraseña', isPassword: true),
+            validator: (value) => value != null && value.length < 8 ? 'Mínimo 8 caracteres' : null,
+          ),
+
+          AnimatedSize(
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeInOut,
+            child: _mostrarConfirmar
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: 12),
+                      TextFormField(
+                        controller: _password2Controller,
+                        obscureText: _obscurePassword2,
+                        decoration: _buildInputDecoration(hintText: 'Confirmar contraseña', isSecondPassword: true),
+                        validator: (value) {
+                          if (!_mostrarConfirmar) return null;
+                          if (value == null || value.isEmpty) return 'Confirma tu contraseña';
+                          if (value != _passwordController.text) return 'Las contraseñas no coinciden';
+                          return null;
+                        },
+                      ),
+                    ],
+                  )
+                : const SizedBox.shrink(),
+          ),
+
+          const SizedBox(height: 24), // Reducido de 36 a 24
+
+          SizedBox(
+            width: double.infinity,
+            height: 56,
+            child: ElevatedButton(
+              onPressed: context.watch<AuthViewModel>().isLoading ? null : _submit,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: darkBlue, 
+                foregroundColor: Colors.white,
+                disabledBackgroundColor: darkBlue.withOpacity(0.6),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                elevation: 0,
+              ),
+              child: context.watch<AuthViewModel>().isLoading
+                  ? const SizedBox(
+                      height: 24,
+                      width: 24,
+                      child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                    )
+                  : const Text(
+                      'Registrarse',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+            ),
+          ),
+
+          const SizedBox(height: 20),
+
+          Row(
+            children: [
+              const Expanded(child: Divider(color: Color(0xFFE5E7EB))),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(
+                  'O',
+                  style: TextStyle(
+                    color: const Color(0xFF6B7280).withOpacity(0.8),
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              const Expanded(child: Divider(color: Color(0xFFE5E7EB))),
+            ],
+          ),
+
+          const SizedBox(height: 20),
+
+          SizedBox(
+            width: double.infinity,
+            height: 56,
+            child: OutlinedButton(
+              onPressed: () {
+                Navigator.pushReplacement(
+                  context, 
+                  MaterialPageRoute(builder: (context) => const LoginView())
+                );
+              },
+              style: OutlinedButton.styleFrom(
+                foregroundColor: darkBlue,
+                side: const BorderSide(color: Color(0xFFE5E7EB)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              ),
+              child: const Text(
+                'Iniciar sesión', 
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final isLoading = context.watch<AuthViewModel>().isLoading;
-
     return Scaffold(
-      backgroundColor: const Color(0xFFF8F9FF),
-      body: Center(
-        child: SingleChildScrollView(
-          child: Stack(
-            children: [
-              Container(
-                constraints: const BoxConstraints(maxWidth: 480),
-                margin: const EdgeInsets.all(24.0),
-                padding: const EdgeInsets.all(24.0),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                  boxShadow: [
-                    BoxShadow(
-                      color: const Color(0xFF0F172A).withOpacity(0.1),
-                      blurRadius: 32,
-                      offset: const Offset(0, 12),
+      backgroundColor: Colors.white, 
+      body: LayoutBuilder(
+        builder: (context, constraints) {
+          final isDesktop = constraints.maxWidth > 800;
+
+          // ==========================================
+          // DISEÑO PARA COMPUTADORA (Sin scroll, centrado)
+          // ==========================================
+          if (isDesktop) {
+            return Row(
+              children: [
+                // Formulario a la izquierda
+                Expanded(
+                  flex: 5,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 60.0, vertical: 20.0),
+                    // Usamos Center para que quede al medio y no haya scroll
+                    child: Center(
+                      child: SingleChildScrollView(
+                        // Si la pantalla es extremadamente baja, este scroll interno salva la vida
+                        // pero con los tamaños reducidos, no debería aparecer en pantallas normales
+                        physics: const ClampingScrollPhysics(),
+                        child: _buildFormulario(true),
+                      ),
                     ),
-                  ],
-                  border: Border.all(color: const Color(0xFFC6C6CD).withOpacity(0.3)),
-                ),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const SizedBox(height: 20),
-                      Column(
-                        children: [
-                          Container(
-                            width: 64,
-                            height: 64,
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFEFF4FF),
-                              shape: BoxShape.circle,
-                              border: Border.all(color: const Color(0xFFC6C6CD).withOpacity(0.3)),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.05),
-                                  blurRadius: 4,
-                                  offset: const Offset(0, 1),
-                                ),
-                              ],
-                            ),
-                            child: const Icon(Icons.public, color: Color(0xFF00687A), size: 32),
-                          ),
-                          const SizedBox(height: 24),
-                          const Text(
-                            'Crea tu cuenta',
-                            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: Color(0xFF000000)),
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Únete a Talkia para conectar con el mundo.',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w400, color: Color(0xFF45464D)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 40),
-
-                      // Nombre
-                      const Text('Nombre', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Color(0xFF0B1C30))),
-                      const SizedBox(height: 8),
-                      TextFormField(
-                        controller: _nombreController,
-                        decoration: _buildInputDecoration('Ingresa tu nombre', Icons.person),
-                        validator: (value) => value == null || value.isEmpty ? 'Ingresa tu nombre' : null,
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Apellido
-                      const Text('Apellido', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Color(0xFF0B1C30))),
-                      const SizedBox(height: 8),
-                      TextFormField(
-                        controller: _apellidoController,
-                        decoration: _buildInputDecoration('Ingresa tu apellido', Icons.person_outline),
-                        validator: (value) => value == null || value.isEmpty ? 'Ingresa tu apellido' : null,
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Correo
-                      const Text('Correo electrónico', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Color(0xFF0B1C30))),
-                      const SizedBox(height: 8),
-                      TextFormField(
-                        controller: _correoController,
-                        keyboardType: TextInputType.emailAddress,
-                        decoration: _buildInputDecoration('tu@correo.com', Icons.mail_outlined),
-                        validator: (value) {
-                          if (value == null || value.isEmpty) return 'Ingresa tu correo';
-                          if (!value.contains('@')) return 'Correo no válido';
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Contraseña
-                      const Text('Contraseña', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Color(0xFF0B1C30))),
-                      const SizedBox(height: 8),
-                      TextFormField(
-                        controller: _passwordController,
-                        obscureText: true,
-                        decoration: _buildInputDecoration('••••••••', Icons.lock_outlined),
-                        validator: (value) => value != null && value.length < 8 ? 'Mínimo 8 caracteres' : null,
-                      ),
-
-                      // Confirmar contraseña — aparece solo cuando ya se escribió algo en contraseña
-                      AnimatedSize(
-                        duration: const Duration(milliseconds: 250),
-                        curve: Curves.easeInOut,
-                        child: _mostrarConfirmar
-                            ? Column(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  const SizedBox(height: 24),
-                                  const Text('Confirmar contraseña',
-                                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500, color: Color(0xFF0B1C30))),
-                                  const SizedBox(height: 8),
-                                  TextFormField(
-                                    controller: _password2Controller,
-                                    obscureText: true,
-                                    decoration: _buildInputDecoration('••••••••', Icons.lock_outlined),
-                                    validator: (value) {
-                                      if (!_mostrarConfirmar) return null;
-                                      if (value == null || value.isEmpty) return 'Confirma tu contraseña';
-                                      if (value != _passwordController.text) return 'Las contraseñas no coinciden';
-                                      return null;
-                                    },
-                                  ),
-                                ],
-                              )
-                            : const SizedBox.shrink(),
-                      ),
-
-                      const SizedBox(height: 32),
-
-                      SizedBox(
-                        height: 52,
-                        child: ElevatedButton(
-                          onPressed: isLoading ? null : _submit,
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFF00687A),
-                            foregroundColor: Colors.white,
-                            elevation: 1,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                          ),
-                          child: isLoading
-                              ? const CircularProgressIndicator(color: Colors.white)
-                              : const Text('Registrarse', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
-                        ),
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      Row(
-                        children: [
-                          const Expanded(child: Divider(color: Color(0xFFC6C6CD))),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
-                            child: Text('O',
-                                style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: const Color(0xFF45464D).withOpacity(0.7),
-                                    letterSpacing: 1.2)),
-                          ),
-                          const Expanded(child: Divider(color: Color(0xFFC6C6CD))),
-                        ],
-                      ),
-
-                      const SizedBox(height: 16),
-
-                      SizedBox(
-                        height: 52,
-                        child: OutlinedButton(
-                          onPressed: () {
-                            Navigator.push(context, MaterialPageRoute(builder: (context) => const LoginView()));
-                          },
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF000000),
-                            side: BorderSide(color: const Color(0xFF76777D).withOpacity(0.3)),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                          ),
-                          child: const Text('Iniciar sesión', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
-                        ),
-                      ),
-
-                      const SizedBox(height: 32),
-                    ],
                   ),
                 ),
-              ),
-              Positioned(
-                top: -40,
-                right: -40,
-                child: Container(
-                  height: 200,
-                  width: 200,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFF4CD7F6).withOpacity(0.2)),
+                
+                // Imagen con curva a la IZQUIERDA
+                Expanded(
+                  flex: 4,
+                  child: ClipPath(
+                    clipper: _CurvedLeftClipper(), 
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Image.network(
+                          'https://cdn.cosmos.so/5a9b1cf8-9b18-4fb7-8bcc-c344a3032d4f?format=webp',
+                          fit: BoxFit.cover,
+                        ),
+                        const Center(
+                          child: Text(
+                            "T A L K I A",
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 50,
+                              fontWeight: FontWeight.w300,
+                              letterSpacing: 20,
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: 40,
+                          right: 40,
+                          child: TextButton.icon(
+                            onPressed: () => Navigator.pop(context),
+                            icon: const Icon(Icons.arrow_back, color: Colors.white, size: 20),
+                            label: const Text(
+                              'Volver al inicio',
+                              style: TextStyle(color: Colors.white, fontSize: 16),
+                            ),
+                            style: TextButton.styleFrom(
+                              backgroundColor: Colors.black.withOpacity(0.3),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
+
+          // ==========================================
+          // DISEÑO PARA MÓVIL (Con scroll, imagen arriba)
+          // ==========================================
+          return SingleChildScrollView(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: constraints.maxHeight),
+              child: IntrinsicHeight(
+                child: Column(
+                  children: [
+                    Container(
+                      width: double.infinity,
+                      height: constraints.maxHeight * 0.28, 
+                      color: const Color(0xFFF3F4F6), 
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          Image.network(
+                            'https://cdn.cosmos.so/5a9b1cf8-9b18-4fb7-8bcc-c344a3032d4f?format=webp',
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) {
+                              return const Center(
+                                child: Icon(Icons.broken_image, color: Colors.grey, size: 50),
+                              );
+                            },
+                          ),
+                          Container(
+                            decoration: const BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [Colors.black45, Colors.transparent],
+                                stops: [0.0, 0.3],
+                              ),
+                            ),
+                          ),
+                          SafeArea(
+                            bottom: false,
+                            child: Align(
+                              alignment: Alignment.topLeft,
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: 8, top: 8),
+                                child: TextButton.icon(
+                                  onPressed: () => Navigator.pop(context),
+                                  icon: const Icon(Icons.arrow_back_ios_new, color: Colors.white, size: 18),
+                                  label: const Text(
+                                    'Back',
+                                    style: TextStyle(
+                                      color: Colors.white, 
+                                      fontSize: 16, 
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    Expanded(
+                      child: Transform.translate(
+                        offset: const Offset(0, -30), 
+                        child: Container(
+                          width: double.infinity,
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.only(
+                              topLeft: Radius.circular(32),
+                              topRight: Radius.circular(32),
+                            ),
+                          ),
+                          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 30.0),
+                          child: _buildFormulario(false), 
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              Positioned(
-                bottom: -40,
-                left: -40,
-                child: Container(
-                  height: 200,
-                  width: 200,
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: const Color(0xFFD3E4FE).withOpacity(0.4)),
-                ),
-              ),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }
+}
+
+// ==========================================
+// CLASE PARA HACER LA CURVA A LA IZQUIERDA (Modo PC)
+// ==========================================
+class _CurvedLeftClipper extends CustomClipper<Path> {
+  @override
+  Path getClip(Size size) {
+    Path path = Path();
+    
+    path.lineTo(size.width, 0);
+    path.lineTo(size.width, size.height);
+    path.lineTo(0, size.height);
+    
+    path.quadraticBezierTo(
+      80, size.height * 0.5, 
+      0, 0,                  
+    );
+
+    path.close();
+    return path;
+  }
+
+  @override
+  bool shouldReclip(CustomClipper<Path> oldClipper) => false;
 }

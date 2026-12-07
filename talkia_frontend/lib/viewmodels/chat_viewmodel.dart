@@ -1,5 +1,6 @@
-import 'dart:io';
 import 'dart:async';
+import 'dart:io';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../data/models/Mensaje_Model.dart';
 import '../data/models/Conversacion_Model.dart';
@@ -158,6 +159,7 @@ class ChatViewModel extends ChangeNotifier {
     super.dispose();
   }
 
+  // Lógica original para Android/móvil con File
   Future<bool> enviarMensajeAudio({
     required String conversacionId,
     required String remitenteId,
@@ -168,6 +170,29 @@ class ChatViewModel extends ChangeNotifier {
         conversacionId: conversacionId,
         remitenteId: remitenteId,
         archivoAudio: archivoAudio,
+      );
+      await _cargarMensajes(conversacionId);
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      return false;
+    }
+  }
+
+  // Envío por bytes (usado en Web)
+  Future<bool> enviarMensajeAudioBytes({
+    required String conversacionId,
+    required String remitenteId,
+    required Uint8List audioBytes,
+    required String nombreArchivo,
+  }) async {
+    try {
+      await ChatService.enviarMensajeAudioBytes(
+        conversacionId: conversacionId,
+        remitenteId: remitenteId,
+        audioBytes: audioBytes,
+        nombreArchivo: nombreArchivo,
       );
       await _cargarMensajes(conversacionId);
       return true;
@@ -198,10 +223,14 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
-  Future<bool> eliminarMensaje(String mensajeId) async {
+  Future<bool> eliminarMensaje(
+    String mensajeId,
+    String userId,
+    bool paraTodos,
+  ) async {
     try {
-      await ChatService.eliminarMensaje(mensajeId);
-      // Eliminar de la lista local (opcional: recargar)
+      await ChatService.eliminarMensaje(mensajeId, userId, paraTodos);
+      // Eliminar de la lista local para que desaparezca de la interfaz
       _mensajes.removeWhere((m) => m.id == mensajeId);
       notifyListeners();
       return true;
@@ -222,6 +251,40 @@ class ChatViewModel extends ChangeNotifier {
       _errorMessage = "Error al vaciar: $e";
       notifyListeners();
       return false;
+    }
+  }
+
+  final Set<String> _transcribiendoIds = {};
+
+  bool estaTranscribiendo(String? mensajeId) {
+    if (mensajeId == null) return false;
+    return _transcribiendoIds.contains(mensajeId);
+  }
+
+  Future<void> transcribirAudio({
+    required String mensajeId,
+    required String userId,
+  }) async {
+    if (_transcribiendoIds.contains(mensajeId)) return;
+    _transcribiendoIds.add(mensajeId);
+    notifyListeners();
+
+    try {
+      final actualizado = await ChatService.transcribirMensajeAudio(
+        mensajeId: mensajeId,
+        userId: userId,
+      );
+      final idx = _mensajes.indexWhere((m) => m.id == mensajeId);
+      if (idx != -1) {
+        _mensajes[idx] = actualizado;
+        notifyListeners();
+      }
+    } catch (e) {
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+    } finally {
+      _transcribiendoIds.remove(mensajeId);
+      notifyListeners();
     }
   }
 }

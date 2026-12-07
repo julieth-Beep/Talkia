@@ -109,6 +109,27 @@ class ChatController {
     }
   }
 
+  static async transcribirMensajeAudio(req, res) {
+    try {
+      const { mensajeId } = req.params;
+      const { userId } = req.body;
+
+      if (!mensajeId || !userId) {
+        return res.status(400).json({ error: "Se requiere mensajeId y userId" });
+      }
+
+      const mensajeActualizado = await ChatService.transcribirMensajeAudio({
+        mensajeId,
+        userId,
+      });
+
+      res.status(200).json(mensajeActualizado);
+    } catch (error) {
+      console.error("Error transcribiendo audio:", error);
+      res.status(400).json({ error: error.message });
+    }
+  }
+
   // ─── Crear grupo ────────────────────────────────────────
   static async crearGrupo(req, res) {
     try {
@@ -147,7 +168,7 @@ class ChatController {
     }
   }
 
-    static async vaciarConversacion(req, res) {
+  static async vaciarConversacion(req, res) {
     try {
       const { conversacionId } = req.params;
       const eliminados = await ChatService.vaciarConversacion(conversacionId);
@@ -161,7 +182,16 @@ class ChatController {
   static async eliminarMensaje(req, res) {
     try {
       const { mensajeId } = req.params;
-      await ChatService.eliminarMensaje(mensajeId);
+      const { userId, paraTodos } = req.body; // <-- Recibimos esto
+
+      if (paraTodos) {
+        // Si es para todos, lo borramos de la BD
+        await ChatService.eliminarMensaje(mensajeId);
+      } else {
+        // Si es para mí, agregamos el userId a un array de "ocultos"
+        await ChatService.ocultarMensajeParaUsuario(mensajeId, userId);
+      }
+
       res.status(200).json({ ok: true });
     } catch (error) {
       console.error("Error eliminando mensaje:", error);
