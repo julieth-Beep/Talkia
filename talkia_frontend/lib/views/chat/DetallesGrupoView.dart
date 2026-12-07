@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../viewmodels/auth_viewmodel.dart';
+import '../../viewmodels/chat_viewmodel.dart';
 import '../../data/services/Chat_Service.dart';
 import '../../data/services/VideoCall_Service.dart';
 import '../../widgets/accion_circular.dart';
@@ -27,7 +28,6 @@ class DetallesGrupoView extends StatefulWidget {
 }
 
 class _DetallesGrupoViewState extends State<DetallesGrupoView> {
-  // ─────────────── PALETA (claro = valores originales, oscuro = equivalentes) ───────────────
   bool get _isDark => Theme.of(context).brightness == Brightness.dark;
 
   Color get _primary => _isDark ? const Color(0xFFBFC3FF) : const Color(0xFF2A14B4);
@@ -40,7 +40,6 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
   Color get _accent => _isDark ? const Color(0xFFA5B4FC) : const Color(0xFF4F46E5);
   Color get _onSurfaceVariantSoft => _isDark ? const Color(0xFFA1A1AA) : const Color(0xFF52525B);
   Color get _verde => _isDark ? const Color(0xFF34D399) : const Color(0xFF10B981);
-  // ───────────────────────────────────────────────────────────────────────────────────────────
 
   bool _conectandoLlamada = false;
   List<Map<String, dynamic>> _participantes = [];
@@ -99,6 +98,51 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
     }
   }
 
+  // ─── VACIAR CHAT (solo para mí) ───
+  Future<void> _vaciarChatGrupo() async {
+    if (widget.conversacionId == null) return;
+
+    final confirmado = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text("Vaciar chat"),
+        content: const Text(
+          "¿Borrar todos los mensajes de este grupo solo para ti?",
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text("Cancelar"),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: _error,
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text("Vaciar"),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmado != true || !mounted) return;
+
+    final userId = context.read<AuthViewModel>().usuario?.id;
+    final ok = await context.read<ChatViewModel>().vaciarConversacion(
+          widget.conversacionId!,
+          userId: userId,
+        );
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(ok ? "Chat vaciado" : "No se pudo vaciar el chat"),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -118,21 +162,9 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
               borderRadius: BorderRadius.circular(12),
             ),
             onSelected: (value) {
-              if (value == 'agregar_contacto') {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text("Ajustes — próximamente"),
-                    duration: Duration(seconds: 2),
-                  ),
-                );
-              } else if (value == 'crear_grupo') {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text("Ajustes — próximamente"),
-                    duration: Duration(seconds: 2),
-                  ),
-                );
-              } else if (value == 'ajustes') {
+              if (value == 'agregar_contacto' ||
+                  value == 'crear_grupo' ||
+                  value == 'ajustes') {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text("Ajustes — próximamente"),
@@ -158,7 +190,7 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
                   children: [
                     Icon(
                       Icons.settings_outlined,
-                       size: 20,
+                      size: 20,
                       color: _onSurfaceVariantSoft,
                     ),
                     const SizedBox(width: 12),
@@ -176,13 +208,8 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             const SizedBox(height: 20),
-
-            // ─── Avatar del grupo ───
             _buildAvatar(),
-
             const SizedBox(height: 16),
-
-            // ─── Nombre del grupo ───
             Text(
               widget.nombre,
               textAlign: TextAlign.center,
@@ -193,18 +220,12 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
                 letterSpacing: -0.5,
               ),
             ),
-
             const SizedBox(height: 6),
-
-            // ─── Cantidad de participantes ───
             Text(
               '${_participantes.length} participantes',
               style: TextStyle(fontSize: 16, color: _onSurfaceVariant),
             ),
-
             const SizedBox(height: 24),
-
-            // ─── Botones ───
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -237,10 +258,7 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
                 ),
               ],
             ),
-
             const SizedBox(height: 32),
-
-            // ─── Opciones del grupo ───
             OpcionLista(
               icono: Icons.notifications_none,
               texto: 'Notificaciones',
@@ -287,12 +305,7 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
               onSurfaceVariant: _onSurfaceVariant,
               onSurface: _onSurface,
             ),
-
             const SizedBox(height: 16),
-
-            // ═══════════════════════════════════════════════════════
-            //  PARTICIPANTES
-            // ═══════════════════════════════════════════════════════
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: Align(
@@ -321,9 +334,7 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
                 ),
               ),
             ),
-
             const SizedBox(height: 8),
-
             if (_cargandoParticipantes)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 20),
@@ -333,10 +344,7 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
               )
             else
               ..._participantes.map((p) => _buildParticipanteTile(p)),
-
             const SizedBox(height: 16),
-
-            // ─── Añadir participantes ───
             OpcionConIconoVerde(
               icono: Icons.group_add,
               texto: 'Añadir participantes',
@@ -353,13 +361,11 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
               onSurface: _onSurface,
               onSurfaceVariant: _onSurfaceVariant,
             ),
-
             const SizedBox(height: 16),
-
             OpcionDestructiva(
               icono: Icons.remove_circle_outline,
               texto: 'Vaciar chat',
-              onTap: () {},
+              onTap: _vaciarChatGrupo,
               error: _error,
             ),
             OpcionDestructiva(
@@ -368,7 +374,6 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
               onTap: () {},
               error: _error,
             ),
-
             const SizedBox(height: 40),
           ],
         ),
@@ -376,7 +381,6 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
     );
   }
 
-  // ─── Avatar del grupo ───
   Widget _buildAvatar() {
     final fotoUrl = UrlHelper.completar(widget.fotoUrl ?? '');
 
@@ -403,7 +407,6 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
     return Center(child: Icon(Icons.group, size: 56, color: _primary));
   }
 
-  // ─── Tile de participante ───
   Widget _buildParticipanteTile(Map<String, dynamic> participante) {
     final nombre = participante['nombre'] ?? '';
     final apellido = participante['apellido'] ?? '';
@@ -481,10 +484,7 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
                   const SizedBox(height: 2),
                   Text(
                     '@$username',
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: _onSurfaceVariant,
-                    ),
+                    style: TextStyle(fontSize: 13, color: _onSurfaceVariant),
                   ),
                 ],
               ],
@@ -495,7 +495,6 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
     );
   }
 
-  // ─── Opción con switch ───
   Widget _buildOpcionConSwitch({
     required IconData icono,
     required String texto,

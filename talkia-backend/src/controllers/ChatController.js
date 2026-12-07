@@ -28,10 +28,12 @@ class ChatController {
     try {
       const { conversacionId } = req.params;
       const { limit } = req.query;
+      const userId = req.query.userId || null;
 
       const mensajes = await ChatService.obtenerMensajes(
         conversacionId,
-        limit ? parseInt(limit) : 50
+        limit ? parseInt(limit) : 50,
+        userId
       );
 
       res.status(200).json(mensajes);
@@ -168,11 +170,14 @@ class ChatController {
     }
   }
 
+  // Vaciar chat: solo para el usuario si viene userId
   static async vaciarConversacion(req, res) {
     try {
       const { conversacionId } = req.params;
-      const eliminados = await ChatService.vaciarConversacion(conversacionId);
-      res.status(200).json({ ok: true, eliminados });
+      const userId = req.body?.userId || req.query?.userId || null;
+
+      const afectados = await ChatService.vaciarConversacion(conversacionId, userId);
+      res.status(200).json({ ok: true, afectados });
     } catch (error) {
       console.error("Error vaciando conversación:", error);
       res.status(400).json({ error: error.message });
@@ -182,13 +187,11 @@ class ChatController {
   static async eliminarMensaje(req, res) {
     try {
       const { mensajeId } = req.params;
-      const { userId, paraTodos } = req.body; // <-- Recibimos esto
+      const { userId, paraTodos } = req.body;
 
       if (paraTodos) {
-        // Si es para todos, lo borramos de la BD
         await ChatService.eliminarMensaje(mensajeId);
       } else {
-        // Si es para mí, agregamos el userId a un array de "ocultos"
         await ChatService.ocultarMensajeParaUsuario(mensajeId, userId);
       }
 

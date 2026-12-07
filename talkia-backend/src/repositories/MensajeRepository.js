@@ -1,3 +1,4 @@
+const admin = require("firebase-admin");
 const db = require("../config/firebase");
 
 class MensajeRepository {
@@ -78,12 +79,47 @@ class MensajeRepository {
     await docRef.delete();
   }
 
+  // "Eliminar para mí": agrega el userId al array 'ocultos' del mensaje
   static async ocultarParaUsuario(mensajeId, userId) {
     const docRef = db.collection("mensajes").doc(mensajeId);
-    // Agregamos el userId al array 'ocultos'
+    const doc = await docRef.get();
+    if (!doc.exists) throw new Error("Mensaje no encontrado");
+
     await docRef.update({
-      ocultos: admin.firestore.FieldValue.arrayUnion(userId)
+      ocultos: admin.firestore.FieldValue.arrayUnion(userId),
     });
+  }
+
+  // "Vaciar chat solo para mí": agrega userId a 'ocultos' en todos los mensajes de la conversación
+  static async ocultarTodosDeConversacionParaUsuario(conversacionId, userId) {
+    if (!userId) throw new Error("Se requiere userId para vaciar el chat");
+    if (!FieldValue || typeof FieldValue.arrayUnion !== "function") {
+      throw new Error("FieldValue.arrayUnion no está disponible en Firestore");
+    }
+
+    const snapshot = await db
+      .collection("mensajes")
+      .where("conversacionId", "==", conversacionId)
+      .get();
+
+    if (snapshot.empty) return 0;
+
+    const docs = snapshot.docs;
+    let actualizados = 0;
+
+    for (let i = 0; i < docs.length; i += 500) {
+      const batch = db.batch();
+      const chunk = docs.slice(i, i + 500);
+      chunk.forEach((doc) => {
+        batch.update(doc.ref, {
+          ocultos: FieldValue.arrayUnion(userId),
+        });
+      });
+      await batch.commit();
+      actualizados += chunk.length;
+    }
+
+    return actualizados;
   }
 }
 

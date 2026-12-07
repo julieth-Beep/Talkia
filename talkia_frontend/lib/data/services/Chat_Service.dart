@@ -53,32 +53,31 @@ class ChatService {
   }
 
   static Future<List<MensajeModel>> obtenerMensajes(
-    String conversacionId, {
-    int limit = 50,
-  }) async {
-    final response = await http.get(
-      Uri.parse("$baseUrl/mensajes/$conversacionId?limit=$limit"),
-    );
+  String conversacionId, {
+  int limit = 50,
+  String? userId,
+}) async {
+  final uid = (userId != null && userId.isNotEmpty) ? "&userId=$userId" : "";
+  final response = await http.get(
+    Uri.parse("$baseUrl/mensajes/$conversacionId?limit=$limit$uid"),
+  );
 
-    var data = jsonDecode(response.body);
+  var data = jsonDecode(response.body);
 
-    if (response.statusCode == 200) {
-      // CORREGIR URLs de audio
-      for (var mensaje in data) {
-        if (mensaje['audioUrl'] != null) {
-          String audioUrl = mensaje['audioUrl'];
-          // Si la URL es relativa (empieza con /), completarla
-          if (audioUrl.startsWith('/')) {
-            mensaje['audioUrl'] = "$audioBaseUrl$audioUrl";
-          }
+  if (response.statusCode == 200) {
+    for (var mensaje in data) {
+      if (mensaje['audioUrl'] != null) {
+        String audioUrl = mensaje['audioUrl'];
+        if (audioUrl.startsWith('/')) {
+          mensaje['audioUrl'] = "$audioBaseUrl$audioUrl";
         }
       }
-      return List<MensajeModel>.from(data.map((m) => MensajeModel.fromJson(m)));
-    } else {
-      throw Exception(data["error"] ?? "Error al obtener mensajes");
     }
+    return List<MensajeModel>.from(data.map((m) => MensajeModel.fromJson(m)));
+  } else {
+    throw Exception(data["error"] ?? "Error al obtener mensajes");
   }
-
+}
   static Future<ConversacionModel> obtenerOCrearConversacion({
     required String uid1,
     required String uid2,
@@ -215,10 +214,20 @@ class ChatService {
     }
   }
 
-  static Future<void> vaciarConversacion(String conversacionId) async {
+  static Future<void> vaciarConversacion(
+    String conversacionId, {
+    String? userId,
+  }) async {
+    final uri = userId != null && userId.isNotEmpty
+        ? Uri.parse("$baseUrl/conversacion/$conversacionId/mensajes?userId=$userId")
+        : Uri.parse("$baseUrl/conversacion/$conversacionId/mensajes");
+
     final response = await http.delete(
-      Uri.parse("$baseUrl/conversacion/$conversacionId/mensajes"),
+      uri,
+      headers: {"Content-Type": "application/json"},
+      body: userId != null ? jsonEncode({"userId": userId}) : null,
     );
+
     if (response.statusCode != 200) {
       throw Exception("Error al vaciar conversación");
     }

@@ -478,44 +478,51 @@ class _DetallesContactoViewState extends State<DetallesContactoView> {
   //  VACIAR CHAT
   // ═══════════════════════════════════════════════════════
   Future<void> _vaciarChat() async {
-    if (widget.conversacionId == null) return;
+  if (widget.conversacionId == null) return;
 
-    final confirmado = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text("Vaciar chat"),
-        content: const Text("¿Borrar todos los mensajes de esta conversación?"),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text("Cancelar"),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: _error,
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text("Vaciar"),
-          ),
-        ],
+  final confirmado = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: const Text("Vaciar chat"),
+      content: const Text(
+        "¿Borrar todos los mensajes de esta conversación solo para ti?",
       ),
-    );
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(dialogContext, false),
+          child: const Text("Cancelar"),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: _error,
+            foregroundColor: Colors.white,
+          ),
+          onPressed: () => Navigator.pop(dialogContext, true),
+          child: const Text("Vaciar"),
+        ),
+      ],
+    ),
+  );
 
-    if (confirmado != true) return;
+  if (confirmado != true) return;
+  if (!mounted) return;
 
-    final chatVM = context.read<ChatViewModel>();
-    final ok = await chatVM.vaciarConversacion(widget.conversacionId!);
+  final userId = context.read<AuthViewModel>().usuario?.id;
+  final chatVM = context.read<ChatViewModel>();
+  final ok = await chatVM.vaciarConversacion(
+    widget.conversacionId!,
+    userId: userId,
+  );
 
-    if (!mounted) return;
-    _mostrarGlassToast(
-      context: context,
-      mensaje: ok ? "Chat vaciado" : "No se pudo vaciar el chat",
-      icono: ok ? Icons.check_circle_rounded : Icons.error_rounded,
-      colorIcono: ok ? _accent : _error,
-    );
-  }
+  if (!mounted) return;
+  _mostrarGlassToast(
+    context: context,
+    mensaje: ok ? "Chat vaciado" : "No se pudo vaciar el chat",
+    icono: ok ? Icons.check_circle_rounded : Icons.error_rounded,
+    colorIcono: ok ? _accent : _error,
+  );
+}
 
   // ═══════════════════════════════════════════════════════
   //  BLOQUEAR / REPORTAR

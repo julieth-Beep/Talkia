@@ -15,7 +15,11 @@ class ChatService {
     if (!conversacion) throw new Error("Conversación no encontrada");
 
     const remitente = await UsuarioRepository.buscarPorId(remitenteId);
-    const idiomaOriginal = remitente?.idiomaPredeterminado || "Español";
+    const idiomaOriginal =
+      remitente?.idiomaPredeterminado ||
+      remitente?.idioma_predeterminado ||
+      remitente?.idioma ||
+      "Español";
 
     const traducciones = await ChatService.calcularTraducciones({
       texto,
@@ -40,6 +44,8 @@ class ChatService {
   }
 
   // ─── TRADUCCIONES PARA LOS DESTINATARIOS ────────────────
+  // Agrupa los demás participantes por idioma (deduplicación):
+  // si 3 miembros hablan Inglés, se hace UNA sola traducción, no tres.
   static async calcularTraducciones({ texto, idiomaOriginal, participantes, remitenteId }) {
     const otrosUids = participantes.filter(uid => uid !== remitenteId);
 
@@ -47,10 +53,16 @@ class ChatService {
       otrosUids.map(uid => UsuarioRepository.buscarPorId(uid))
     );
 
+    // Por cada idioma único, guardamos un uid "representante"
+    // (el representante se usa para buscar el diccionario personalizado)
     const representantePorIdioma = {};
     otros.forEach(usuario => {
       if (!usuario) return;
-      const idioma = usuario.idiomaPredeterminado || "Español";
+      const idioma =
+        usuario.idiomaPredeterminado ||
+        usuario.idioma_predeterminado ||
+        usuario.idioma ||
+        "Español";
       if (!representantePorIdioma[idioma]) {
         representantePorIdioma[idioma] = usuario.id;
       }
@@ -163,7 +175,11 @@ class ChatService {
               apellido: usuario.apellido || "",
               username: usuario.username,
               foto_url: usuario.foto_url || "",
-              idioma: usuario.idiomaPredeterminado || "Español",
+              idioma:
+                usuario.idiomaPredeterminado ||
+                usuario.idioma_predeterminado ||
+                usuario.idioma ||
+                "Español",
             } : null,
           };
         }
@@ -185,7 +201,12 @@ class ChatService {
     if (!conversacion) throw new Error("Conversación no encontrada");
 
     const remitente = await UsuarioRepository.buscarPorId(remitenteId);
-    const idiomaOriginal = remitente?.idiomaPredeterminado || "Español";
+    const idiomaOriginal =
+      remitente?.idiomaPredeterminado ||
+      remitente?.idioma_predeterminado ||
+      remitente?.idioma ||
+      "Español";
+
     const audioUrl = `/uploads/audios/${nombreArchivo}`;
 
     const mensaje = new Mensaje({
@@ -221,9 +242,26 @@ class ChatService {
     }
 
     const usuario = await UsuarioRepository.buscarPorId(userId);
-    const idiomaDestino = usuario?.idiomaPredeterminado || "Español";
-    const idiomaOriginal = mensajeData.idiomaOriginal || "Español";
+    const remitente = await UsuarioRepository.buscarPorId(mensajeData.remitenteId);
 
+    const idiomaDestino =
+      usuario?.idiomaPredeterminado ||
+      usuario?.idioma_predeterminado ||
+      usuario?.idioma ||
+      "Español";
+
+    const idiomaOriginal =
+      mensajeData.idiomaOriginal ||
+      remitente?.idiomaPredeterminado ||
+      remitente?.idioma_predeterminado ||
+      remitente?.idioma ||
+      "Español";
+
+    console.log(
+      `🎙️ Transcribiendo audio ${mensajeId} | Origen: ${idiomaOriginal} -> Destino (${userId}): ${idiomaDestino}`
+    );
+
+    // 1) Transcripción (se hace una sola vez y se reutiliza)
     let textoOriginal = mensajeData.textoOriginal || "";
     if (!textoOriginal) {
       const nombreArchivo = path.basename(mensajeData.audioUrl);
@@ -241,26 +279,50 @@ class ChatService {
       }
     }
 
+    // 2) Traducción al idioma de quien pidió la transcripción
     const textoTraducido = { ...(mensajeData.textoTraducido || {}) };
-    if (idiomaDestino !== idiomaOriginal && !textoTraducido[idiomaDestino]) {
-      const textoConDiccionario = await DiccionarioService.aplicarDiccionario(
-        textoOriginal,
-        mensajeData.remitenteId,
-        userId
-      );
-      textoTraducido[idiomaDestino] = await TraduccionService.traducir(
-        textoConDiccionario,
-        idiomaDestino,
-        idiomaOriginal
-      );
+    let errorTraduccion = null;
+
+    if (!TraduccionService.mismoIdioma(idiomaDestino, idiomaOriginal)) {
+      const existente = (textoTraducido[idiomaDestino] || "").trim();
+
+      // Se vuelve a traducir si no hay traducción, o si lo guardado es idéntico al
+      // original (señal de una traducción fallida guardada por error antes).
+      const necesitaTraducir = !existente || existente === textoOriginal.trim();
+
+      if (necesitaTraducir) {
+        try {
+          const textoConDiccionario = await DiccionarioService.aplicarDiccionario(
+            textoOriginal,
+            mensajeData.remitenteId,
+            userId
+          );
+          const traduccion = await TraduccionService.traducirEstricto(
+            textoConDiccionario,
+            idiomaDestino,
+            idiomaOriginal
+          );
+          if (traduccion && traduccion.trim() !== "") {
+            textoTraducido[idiomaDestino] = traduccion;
+          }
+        } catch (e) {
+          console.error("❌ Falló la traducción del audio:", e.message);
+          errorTraduccion = e;
+        }
+      }
     }
 
+    // 3) Guardamos lo que sí se logró (la transcripción no se pierde si la traducción falla)
     const actualizacion = {
       textoOriginal,
       idiomaOriginal,
       textoTraducido,
     };
     await docRef.update(actualizacion);
+
+    if (errorTraduccion) {
+      throw new Error("Se transcribió el audio, pero no se pudo traducir. Intenta de nuevo.");
+    }
 
     return {
       ...mensajeData,
@@ -326,7 +388,11 @@ class ChatService {
           apellido: usuario.apellido || "",
           username: usuario.username,
           foto_url: usuario.foto_url || "",
-          idiomaPredeterminado: usuario.idiomaPredeterminado || "Español",
+          idiomaPredeterminado:
+            usuario.idiomaPredeterminado ||
+            usuario.idioma_predeterminado ||
+            usuario.idioma ||
+            "Español",
           esCreador: usuario.id === conversacion.creadorId,
         };
       })
@@ -335,14 +401,19 @@ class ChatService {
     return participantes.filter(p => p !== null);
   }
 
-  static async vaciarConversacion(conversacionId) {
+  static async vaciarConversacion(conversacionId, userId = null) {
     const conversacion = await ConversacionRepository.obtenerPorId(conversacionId);
     if (!conversacion) throw new Error("Conversación no encontrada");
 
+    if (userId) {
+      return await MensajeRepository.ocultarTodosDeConversacionParaUsuario(
+        conversacionId,
+        userId
+      );
+    }
+
     const eliminados = await MensajeRepository.eliminarPorConversacion(conversacionId);
-
     await ConversacionRepository.actualizarUltimoMensaje(conversacionId, "", {});
-
     return eliminados;
   }
 

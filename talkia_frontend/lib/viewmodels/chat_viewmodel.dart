@@ -13,6 +13,7 @@ class ChatViewModel extends ChangeNotifier {
   List<ConversacionModel> _conversaciones = [];
   Timer? _pollingTimer;
   String? _conversacionEscuchada;
+  String? _userIdActual;
 
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
@@ -46,12 +47,12 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
-  void iniciarEscuchaMensajes(String conversacionId) {
+  void iniciarEscuchaMensajes(String conversacionId, {String? userId}) {
     _conversacionEscuchada = conversacionId;
+    _userIdActual = userId ?? _userIdActual;
     _cargarMensajes(conversacionId);
 
     _pollingTimer?.cancel();
-    // ✅ CAMBIO 1: Polling cada 15 segundos en vez de 3 (reduce cuota 5x)
     _pollingTimer = Timer.periodic(const Duration(seconds: 15), (_) {
       _cargarMensajes(conversacionId);
     });
@@ -59,34 +60,33 @@ class ChatViewModel extends ChangeNotifier {
 
   Future<void> _cargarMensajes(String conversacionId) async {
     try {
-      final nuevos = await ChatService.obtenerMensajes(conversacionId);
+      final nuevos = await ChatService.obtenerMensajes(
+        conversacionId,
+        userId: _userIdActual,
+      );
 
-      // ✅ CAMBIO 2: Solo notifica si realmente cambió algo (ahorra rebuilds y lecturas)
       if (_hayCambios(nuevos)) {
         _mensajes = nuevos;
         notifyListeners();
       }
     } catch (e) {
       final errorStr = e.toString();
-      // ✅ CAMBIO 3: Detecta error de cuota y detiene el polling para no seguir gastando
       if (errorStr.contains('RESOURCE_EXHAUSTED') ||
           errorStr.contains('Quota exceeded')) {
         debugPrint("🚫 Cuota de Firestore agotada. Polling pausado.");
         _errorMessage = "Límite de uso diario alcanzado. Intenta mañana.";
         notifyListeners();
-        detenerEscuchaMensajes(); // Detiene el timer para no seguir gastando
+        detenerEscuchaMensajes();
       } else {
         debugPrint("Error en polling de mensajes: $e");
       }
     }
   }
 
-  // ✅ NUEVO: Compara si la lista de mensajes realmente cambió
   bool _hayCambios(List<MensajeModel> nuevos) {
     if (nuevos.length != _mensajes.length) return true;
     if (nuevos.isEmpty && _mensajes.isEmpty) return false;
     if (nuevos.isEmpty || _mensajes.isEmpty) return true;
-    // Compara el último mensaje por ID
     return nuevos.last.id != _mensajes.last.id;
   }
 
@@ -159,7 +159,6 @@ class ChatViewModel extends ChangeNotifier {
     super.dispose();
   }
 
-  // Lógica original para Android/móvil con File
   Future<bool> enviarMensajeAudio({
     required String conversacionId,
     required String remitenteId,
@@ -180,7 +179,6 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
-  // Envío por bytes (usado en Web)
   Future<bool> enviarMensajeAudioBytes({
     required String conversacionId,
     required String remitenteId,
@@ -230,7 +228,6 @@ class ChatViewModel extends ChangeNotifier {
   ) async {
     try {
       await ChatService.eliminarMensaje(mensajeId, userId, paraTodos);
-      // Eliminar de la lista local para que desaparezca de la interfaz
       _mensajes.removeWhere((m) => m.id == mensajeId);
       notifyListeners();
       return true;
@@ -241,9 +238,12 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
-  Future<bool> vaciarConversacion(String conversacionId) async {
+  Future<bool> vaciarConversacion(
+    String conversacionId, {
+    String? userId,
+  }) async {
     try {
-      await ChatService.vaciarConversacion(conversacionId);
+      await ChatService.vaciarConversacion(conversacionId, userId: userId);
       _mensajes = [];
       notifyListeners();
       return true;

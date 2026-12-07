@@ -79,7 +79,10 @@ class _ChatViewState extends State<ChatView> {
     _mensajeController.addListener(() => setState(() {}));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final chatVM = context.read<ChatViewModel>();
-      chatVM.iniciarEscuchaMensajes(widget.conversacionId);
+      final userId = context.read<AuthViewModel>().usuario?.id;
+
+      // 👇 CAMBIO: se pasa el userId para que el backend filtre los mensajes ocultos
+      chatVM.iniciarEscuchaMensajes(widget.conversacionId, userId: userId);
 
       if (!widget.esGrupo && widget.otroUsuarioId != null) {
         _cargarDatosAMostrar();
