@@ -14,19 +14,13 @@ const PushNotificationService = require("./PushNotificationService");
 const Mensaje = require("../models/Mensaje");
 
 class ChatService {
+  static idiomaUsuario(usuario) {
+    return usuario?.idiomaPredeterminado || usuario?.idioma_predeterminado || usuario?.idioma || "Español";
+  }
 
-<<<<<<< HEAD
-    const remitente = await UsuarioRepository.buscarPorId(remitenteId);
-    const idiomaOriginal =
-      remitente?.idiomaPredeterminado ||
-      remitente?.idioma_predeterminado ||
-      remitente?.idioma ||
-      "Español";
-=======
   // ==========================================
   // VALIDAR PARTICIPANTE
   // ==========================================
->>>>>>> ff94f20 (Mejoras de Talkia: notificaciones, estado en linea, favoritos y videollamadas)
 
   static async validarParticipante(conversacionId, userId) {
     const conversacion =
@@ -52,6 +46,7 @@ class ChatService {
     conversacionId,
     remitenteId,
     remitente,
+    tipoMensaje = "texto",
   }) {
     const remitenteNombre = [
       remitente?.nombre,
@@ -69,6 +64,10 @@ class ChatService {
             destinatarioId,
             remitenteNombre,
             conversacionId,
+            remitenteId,
+            tipoMensaje,
+            esGrupo: conversacion.tipo === "grupal",
+            nombreGrupo: conversacion.nombre || "",
           });
         } catch (error) {
           console.warn(
@@ -108,7 +107,7 @@ class ChatService {
     }
 
     const idiomaOriginal =
-      remitente.idiomaPredeterminado || "Español";
+      this.idiomaUsuario(remitente);
 
     const traducciones = await this.calcularTraducciones({
       texto,
@@ -147,13 +146,6 @@ class ChatService {
     return mensajeGuardado;
   }
 
-<<<<<<< HEAD
-  // ─── TRADUCCIONES PARA LOS DESTINATARIOS ────────────────
-  // Agrupa los demás participantes por idioma (deduplicación):
-  // si 3 miembros hablan Inglés, se hace UNA sola traducción, no tres.
-  static async calcularTraducciones({ texto, idiomaOriginal, participantes, remitenteId }) {
-    const otrosUids = participantes.filter(uid => uid !== remitenteId);
-=======
   // ==========================================
   // CALCULAR TRADUCCIONES
   // ==========================================
@@ -167,7 +159,6 @@ class ChatService {
     const otrosUids = participantes.filter(
       uid => uid !== remitenteId
     );
->>>>>>> ff94f20 (Mejoras de Talkia: notificaciones, estado en linea, favoritos y videollamadas)
 
     const otros = await Promise.all(
       otrosUids.map(uid =>
@@ -181,18 +172,11 @@ class ChatService {
 
     otros.forEach(usuario => {
       if (!usuario) return;
-<<<<<<< HEAD
       const idioma =
         usuario.idiomaPredeterminado ||
         usuario.idioma_predeterminado ||
         usuario.idioma ||
         "Español";
-=======
-
-      const idioma =
-        usuario.idiomaPredeterminado || "Español";
-
->>>>>>> ff94f20 (Mejoras de Talkia: notificaciones, estado en linea, favoritos y videollamadas)
       if (!representantePorIdioma[idioma]) {
         representantePorIdioma[idioma] = usuario.id;
       }
@@ -440,7 +424,7 @@ class ChatService {
 
             esContacto: !!contacto,
 
-            esFavorito: contacto?.esFavorito === true,
+            esFavorito: (contacto?.favorito ?? contacto?.esFavorito) === true,
 
             contacto: usuario ? {
               id: usuario.id,
@@ -452,23 +436,14 @@ class ChatService {
               username: usuario.username,
 
               foto_url: usuario.foto_url || "",
-<<<<<<< HEAD
               idioma:
                 usuario.idiomaPredeterminado ||
                 usuario.idioma_predeterminado ||
                 usuario.idioma ||
                 "Español",
-=======
-
-              idioma:
-                usuario.idiomaPredeterminado ||
-                "Español",
 
               enLinea,
-
               ultimaConexion,
-
->>>>>>> ff94f20 (Mejoras de Talkia: notificaciones, estado en linea, favoritos y videollamadas)
             } : null,
           };
         })
@@ -529,16 +504,6 @@ class ChatService {
   // TOTAL DE MENSAJES NO LEÍDOS
   // ==========================================
 
-<<<<<<< HEAD
-    const remitente = await UsuarioRepository.buscarPorId(remitenteId);
-    const idiomaOriginal =
-      remitente?.idiomaPredeterminado ||
-      remitente?.idioma_predeterminado ||
-      remitente?.idioma ||
-      "Español";
-
-    const audioUrl = `/uploads/audios/${nombreArchivo}`;
-=======
   static async obtenerTotalNoLeidos(userId) {
     const conversaciones =
       await this.obtenerConversaciones(userId);
@@ -581,11 +546,10 @@ class ChatService {
     }
 
     const idiomaOriginal =
-      remitente.idiomaPredeterminado || "Español";
+      this.idiomaUsuario(remitente);
 
     const audioUrl =
       `/uploads/audios/${path.basename(nombreArchivo)}`;
->>>>>>> ff94f20 (Mejoras de Talkia: notificaciones, estado en linea, favoritos y videollamadas)
 
     const mensaje = new Mensaje({
       conversacionId,
@@ -610,6 +574,7 @@ class ChatService {
 
     // Notificar también los mensajes de audio.
     this.notificarDestinatarios({
+      tipoMensaje: "audio",
       conversacion,
       conversacionId,
       remitenteId,
@@ -637,30 +602,6 @@ class ChatService {
       throw new Error("Mensaje no encontrado.");
     }
 
-<<<<<<< HEAD
-    const usuario = await UsuarioRepository.buscarPorId(userId);
-    const remitente = await UsuarioRepository.buscarPorId(mensajeData.remitenteId);
-
-    const idiomaDestino =
-      usuario?.idiomaPredeterminado ||
-      usuario?.idioma_predeterminado ||
-      usuario?.idioma ||
-      "Español";
-
-    const idiomaOriginal =
-      mensajeData.idiomaOriginal ||
-      remitente?.idiomaPredeterminado ||
-      remitente?.idioma_predeterminado ||
-      remitente?.idioma ||
-      "Español";
-
-    console.log(
-      `🎙️ Transcribiendo audio ${mensajeId} | Origen: ${idiomaOriginal} -> Destino (${userId}): ${idiomaDestino}`
-    );
-
-    // 1) Transcripción (se hace una sola vez y se reutiliza)
-    let textoOriginal = mensajeData.textoOriginal || "";
-=======
     const mensajeData = {
       id: doc.id,
       ...doc.data(),
@@ -681,16 +622,15 @@ class ChatService {
     const usuario =
       await UsuarioRepository.buscarPorId(userId);
 
-    const idiomaDestino =
-      usuario?.idiomaPredeterminado || "Español";
+    const remitente = await UsuarioRepository.buscarPorId(mensajeData.remitenteId);
+    const idiomaDestino = this.idiomaUsuario(usuario);
 
     const idiomaOriginal =
-      mensajeData.idiomaOriginal || "Español";
+      mensajeData.idiomaOriginal || this.idiomaUsuario(remitente);
 
     let textoOriginal =
       mensajeData.textoOriginal || "";
 
->>>>>>> ff94f20 (Mejoras de Talkia: notificaciones, estado en linea, favoritos y videollamadas)
     if (!textoOriginal) {
       const nombreArchivo =
         path.basename(mensajeData.audioUrl);
@@ -714,7 +654,6 @@ class ChatService {
       }
     }
 
-<<<<<<< HEAD
     // 2) Traducción al idioma de quien pidió la transcripción
     const textoTraducido = { ...(mensajeData.textoTraducido || {}) };
     let errorTraduccion = null;
@@ -746,29 +685,6 @@ class ChatService {
           errorTraduccion = e;
         }
       }
-=======
-    const textoTraducido = {
-      ...(mensajeData.textoTraducido || {}),
-    };
-
-    if (
-      idiomaDestino !== idiomaOriginal &&
-      !textoTraducido[idiomaDestino]
-    ) {
-      const textoConDiccionario =
-        await DiccionarioService.aplicarDiccionario(
-          textoOriginal,
-          mensajeData.remitenteId,
-          userId
-        );
-
-      textoTraducido[idiomaDestino] =
-        await TraduccionService.traducir(
-          textoConDiccionario,
-          idiomaDestino,
-          idiomaOriginal
-        );
->>>>>>> ff94f20 (Mejoras de Talkia: notificaciones, estado en linea, favoritos y videollamadas)
     }
 
     // 3) Guardamos lo que sí se logró (la transcripción no se pierde si la traducción falla)
@@ -904,21 +820,12 @@ class ChatService {
           apellido: usuario.apellido || "",
           username: usuario.username,
           foto_url: usuario.foto_url || "",
-<<<<<<< HEAD
           idiomaPredeterminado:
             usuario.idiomaPredeterminado ||
             usuario.idioma_predeterminado ||
             usuario.idioma ||
             "Español",
           esCreador: usuario.id === conversacion.creadorId,
-=======
-
-          idiomaPredeterminado:
-            usuario.idiomaPredeterminado || "Español",
-
-          esCreador:
-            usuario.id === conversacion.creadorId,
->>>>>>> ff94f20 (Mejoras de Talkia: notificaciones, estado en linea, favoritos y videollamadas)
         };
       })
     );
@@ -926,47 +833,12 @@ class ChatService {
     return participantes.filter(p => p !== null);
   }
 
-<<<<<<< HEAD
-  static async vaciarConversacion(conversacionId, userId = null) {
-    const conversacion = await ConversacionRepository.obtenerPorId(conversacionId);
-    if (!conversacion) throw new Error("Conversación no encontrada");
-
-    if (userId) {
-      return await MensajeRepository.ocultarTodosDeConversacionParaUsuario(
-        conversacionId,
-        userId
-      );
-    }
-
-    const eliminados = await MensajeRepository.eliminarPorConversacion(conversacionId);
-    await ConversacionRepository.actualizarUltimoMensaje(conversacionId, "", {});
-=======
-  // ==========================================
-  // VACIAR CONVERSACIÓN
-  // ==========================================
-
-  static async vaciarConversacion(conversacionId) {
-    const conversacion =
-      await ConversacionRepository.obtenerPorId(
-        conversacionId
-      );
-
-    if (!conversacion) {
-      throw new Error("Conversación no encontrada.");
-    }
-
-    const eliminados =
-      await MensajeRepository.eliminarPorConversacion(
-        conversacionId
-      );
-
-    // Reiniciar último mensaje y contadores.
-    await ConversacionRepository.reiniciarConversacion(
-      conversacionId
-    );
-
->>>>>>> ff94f20 (Mejoras de Talkia: notificaciones, estado en linea, favoritos y videollamadas)
-    return eliminados;
+  static async vaciarConversacion(conversacionId, userId) {
+    if (!userId) throw new Error("Usuario no autorizado.");
+    await this.validarParticipante(conversacionId, userId);
+    const afectados = await MensajeRepository.ocultarTodosDeConversacionParaUsuario(conversacionId, userId);
+    await ConversacionRepository.marcarConversacionComoLeida(conversacionId, userId);
+    return afectados;
   }
 
   // ==========================================
