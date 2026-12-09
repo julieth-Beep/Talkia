@@ -638,8 +638,9 @@ class ChatService {
     const remitente = await UsuarioRepository.buscarPorId(mensajeData.remitenteId);
     const idiomaDestino = this.idiomaUsuario(usuario);
 
+    // 👇 El idioma original viene del remitente. Si por alguna razón no está, usamos Español.
     const idiomaOriginal =
-      mensajeData.idiomaOriginal || this.idiomaUsuario(remitente);
+      mensajeData.idiomaOriginal || this.idiomaUsuario(remitente) || "Español";
 
     let textoOriginal =
       mensajeData.textoOriginal || "";
@@ -670,22 +671,30 @@ class ChatService {
     const textoTraducido = { ...(mensajeData.textoTraducido || {}) };
     let errorTraduccion = null;
 
+    // Si el idioma de destino es diferente al original, traducimos.
     if (!TraduccionService.mismoIdioma(idiomaDestino, idiomaOriginal)) {
+      
+      // Verificamos si ya existe una traducción VÁLIDA
+      // (Que no sea igual al texto original)
       const existente = (textoTraducido[idiomaDestino] || "").trim();
-      const necesitaTraducir = !existente || existente === textoOriginal.trim();
-
-      if (necesitaTraducir) {
+      const esTraduccionValida = existente !== "" && existente !== textoOriginal.trim();
+      
+      if (!esTraduccionValida) {
         try {
           const textoConDiccionario = await DiccionarioService.aplicarDiccionario(
             textoOriginal,
             mensajeData.remitenteId,
             userId
           );
+
+          // 👇 Usamos traducirEstricto para que lance error si MyMemory falla,
+          // y no guarde una falsa traducción que sea igual al texto original.
           const traduccion = await TraduccionService.traducirEstricto(
             textoConDiccionario,
             idiomaDestino,
             idiomaOriginal
           );
+
           if (traduccion && traduccion.trim() !== "") {
             textoTraducido[idiomaDestino] = traduccion;
           }
@@ -704,6 +713,9 @@ class ChatService {
 
     await docRef.update(actualizacion);
 
+    // Si la traducción falló (ej: MyMemory se cayó o la API key expiró), 
+    // lanzamos el error para que el usuario sepa que el texto original se guardó,
+    // pero que la traducción no se pudo hacer en ese momento.
     if (errorTraduccion) {
       throw new Error("Se transcribió el audio, pero no se pudo traducir. Intenta de nuevo.");
     }
