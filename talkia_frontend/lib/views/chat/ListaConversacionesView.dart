@@ -145,6 +145,7 @@ class _ListaConversacionesViewState extends State<ListaConversacionesView> {
         builder: (context) => ChatView(
           conversacionId: grupo.id,
           titulo: grupo.nombre ?? "Grupo",
+          fotoUrl: grupo.fotoUrl,
           esGrupo: true,
         ),
       ),
@@ -408,7 +409,7 @@ class _ListaConversacionesViewState extends State<ListaConversacionesView> {
                                     titulo: grupo.nombre ?? "Grupo",
                                     subtitulo: _subtitulo(grupo),
                                     esGrupo: true,
-                                    fotoUrl: '',
+                                    fotoUrl: UrlHelper.completar(grupo.fotoUrl ?? ''),
                                     onTap: () => _abrirChatGrupo(grupo),
                                   ),
                                 ),
@@ -475,22 +476,19 @@ class _ListaConversacionesViewState extends State<ListaConversacionesView> {
           backgroundColor: _accent.withValues(alpha: 0.1),
           radius: 24,
           child: ClipOval(
-            child: esGrupo
-                ? Icon(
-                    Icons.group,
-                    color: _accent,
-                    size: 22,
-                  )
-                : fotoUrl.isNotEmpty
+            child: fotoUrl.isNotEmpty
                 ? Image.network(
                     fotoUrl,
                     fit: BoxFit.cover,
                     width: 48,
                     height: 48,
-                    errorBuilder: (_, __, ___) =>
-                        AvatarPersona(color: _accent),
+                    errorBuilder: (_, __, ___) => esGrupo
+                        ? Icon(Icons.group, color: _accent, size: 22)
+                        : AvatarPersona(color: _accent),
                   )
-                : AvatarPersona(color: _accent),
+                : (esGrupo
+                    ? Icon(Icons.group, color: _accent, size: 22)
+                    : AvatarPersona(color: _accent)),
           ),
         ),
         title: Text(
@@ -523,4 +521,4 @@ class _ListaConversacionesViewState extends State<ListaConversacionesView> {
       ),
     );
   }
-}
+} 

@@ -1,7 +1,8 @@
 const db = require("../config/firebase");
+const { FieldValue } = require("firebase-admin/firestore");   // antes: const admin = require("firebase-admin");
 
 class ConversacionRepository {
-  // Crear una nueva conversación
+
   static async crear(participantes, tipo = "individual") {
     const nuevaConv = {
       participantes: participantes,
@@ -16,13 +17,13 @@ class ConversacionRepository {
     return { id: docRef.id, ...nuevaConv };
   }
 
-  // Crear conversación GRUPAL
-  static async crearGrupo({ nombre, creadorId, participantes }) {
+  static async crearGrupo({ nombre, creadorId, participantes, fotoUrl = "" }) {
     const nuevaConv = {
-      participantes: participantes, // incluye al creador
+      participantes: participantes,
       tipo: "grupal",
       nombre: nombre,
       creadorId: creadorId,
+      foto_url: fotoUrl,
       fechaCreacion: new Date().toISOString(),
       fechaActualizacion: new Date().toISOString(),
       ultimoMensaje: "",
@@ -88,6 +89,24 @@ class ConversacionRepository {
   static async eliminar(id) {
     await db.collection("conversaciones").doc(id).delete();
   }
+
+  static async actualizarDatosGrupo(conversacionId, cambios) {
+  await db.collection("conversaciones").doc(conversacionId).update(cambios);
+  const doc = await db.collection("conversaciones").doc(conversacionId).get();
+  return { id: doc.id, ...doc.data() };
+}
+
+static async agregarParticipante(conversacionId, uid) {
+  await db.collection("conversaciones").doc(conversacionId).update({
+    participantes: FieldValue.arrayUnion(uid),
+  });
+}
+
+static async quitarParticipante(conversacionId, uid) {
+  await db.collection("conversaciones").doc(conversacionId).update({
+    participantes: FieldValue.arrayRemove(uid),
+  });
+}
 }
 
 module.exports = ConversacionRepository;

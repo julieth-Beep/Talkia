@@ -1,4 +1,6 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/chat_viewmodel.dart';
@@ -9,7 +11,7 @@ import '../../widgets/url_helper.dart';
 import 'ChatView.dart';
 
 class CrearGrupoView extends StatefulWidget {
-  final String? contactoPreseleccionadoId; // 👈 nuevo: contacto que viene preseleccionado
+  final String? contactoPreseleccionadoId; // 👈 contacto que viene preseleccionado
 
   const CrearGrupoView({
     super.key,
@@ -28,6 +30,10 @@ class _CrearGrupoViewState extends State<CrearGrupoView> {
   bool _cargando = true;
   bool _creando = false;
   final TextEditingController _busquedaController = TextEditingController();
+
+  // 👇 NUEVO: foto opcional del grupo
+  Uint8List? _fotoBytes;
+  String? _nombreArchivoFoto;
 
   // ─────────────── PALETA (claro = valores originales, oscuro = equivalentes) ───────────────
   bool get _isDark => Theme.of(context).brightness == Brightness.dark;
@@ -58,6 +64,31 @@ class _CrearGrupoViewState extends State<CrearGrupoView> {
     _nombreController.dispose();
     _busquedaController.dispose();
     super.dispose();
+  }
+
+  // 👇 NUEVO: elegir foto de la galería
+  Future<void> _seleccionarFoto() async {
+    final picker = ImagePicker();
+    final imagen = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 80,
+    );
+    if (imagen == null) return;
+
+    final bytes = await imagen.readAsBytes();
+    if (!mounted) return;
+    setState(() {
+      _fotoBytes = bytes;
+      _nombreArchivoFoto = imagen.name;
+    });
+  }
+
+  // 👇 NUEVO: quitar la foto elegida
+  void _quitarFoto() {
+    setState(() {
+      _fotoBytes = null;
+      _nombreArchivoFoto = null;
+    });
   }
 
   // Carga SOLO contactos + personas con las que ya tengo conversación
@@ -134,6 +165,8 @@ class _CrearGrupoViewState extends State<CrearGrupoView> {
       creadorId: auth.usuario!.id!,
       nombre: nombre,
       participantes: [auth.usuario!.id!, ..._seleccionados],
+      fotoBytes: _fotoBytes,
+      nombreArchivoFoto: _nombreArchivoFoto,
     );
 
     if (!mounted) return;
@@ -152,8 +185,72 @@ class _CrearGrupoViewState extends State<CrearGrupoView> {
         builder: (_) => ChatView(
           conversacionId: grupo.id,
           titulo: grupo.nombre,
+          fotoUrl: grupo.fotoUrl,
           esGrupo: true,
         ),
+      ),
+    );
+  }
+
+  // 👇 NUEVO: selector de foto (opcional)
+  Widget _buildSelectorFoto() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      child: Column(
+        children: [
+          GestureDetector(
+            onTap: _seleccionarFoto,
+            child: Stack(
+              children: [
+                Container(
+                  width: 96,
+                  height: 96,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: _accent.withValues(alpha: 0.1),
+                  ),
+                  child: ClipOval(
+                    child: _fotoBytes != null
+                        ? Image.memory(
+                            _fotoBytes!,
+                            fit: BoxFit.cover,
+                            width: 96,
+                            height: 96,
+                          )
+                        : Icon(Icons.group, size: 44, color: _accent),
+                  ),
+                ),
+                Positioned(
+                  bottom: 0,
+                  right: 0,
+                  child: Container(
+                    padding: const EdgeInsets.all(6),
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF4F46E5),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.camera_alt,
+                      color: Colors.white,
+                      size: 16,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 6),
+          if (_fotoBytes != null)
+            TextButton(
+              onPressed: _quitarFoto,
+              child: const Text("Quitar foto"),
+            )
+          else
+            Text(
+              "Foto del grupo (opcional)",
+              style: TextStyle(fontSize: 13, color: _onSurfaceVariant),
+            ),
+        ],
       ),
     );
   }
@@ -182,9 +279,11 @@ class _CrearGrupoViewState extends State<CrearGrupoView> {
               child: CircularProgressIndicator(color: _accent))
           : Column(
               children: [
+                // Foto del grupo (opcional)
+                _buildSelectorFoto(),
                 // Nombre del grupo
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                   child: TextField(
                     controller: _nombreController,
                     style: TextStyle(color: _onSurface),

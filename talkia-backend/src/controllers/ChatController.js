@@ -1,4 +1,5 @@
 const ChatService = require("../services/ChatService");
+const fs = require("fs");
 
 class ChatController {
   //  Enviar mensaje
@@ -133,17 +134,38 @@ class ChatController {
   }
 
   // ─── Crear grupo ────────────────────────────────────────
+    // ─── Crear grupo (con foto opcional) ────────────────────
   static async crearGrupo(req, res) {
     try {
-      const { nombre, creadorId, participantes } = req.body;
+      const { nombre, creadorId } = req.body;
+      let participantes = req.body.participantes;
+
+      // En multipart los participantes llegan como string JSON
+      if (typeof participantes === "string") {
+        try {
+          participantes = JSON.parse(participantes);
+        } catch (_) {
+          participantes = [];
+        }
+      }
 
       if (!creadorId) {
+        if (req.file) fs.unlink(req.file.path, () => {});
         return res.status(400).json({ error: "Se requiere creadorId" });
       }
 
-      const grupo = await ChatService.crearGrupo({ nombre, creadorId, participantes });
+      const nombreArchivoFoto = req.file ? req.file.filename : null;
+
+      const grupo = await ChatService.crearGrupo({
+        nombre,
+        creadorId,
+        participantes,
+        nombreArchivoFoto,
+      });
       res.status(201).json(grupo);
     } catch (error) {
+      // Si falló la validación, no dejamos la foto huérfana en disco
+      if (req.file) fs.unlink(req.file.path, () => {});
       console.error("Error creando grupo:", error);
       res.status(400).json({ error: error.message });
     }
@@ -185,22 +207,70 @@ class ChatController {
   }
 
   static async eliminarMensaje(req, res) {
-    try {
-      const { mensajeId } = req.params;
-      const { userId, paraTodos } = req.body;
+  try {
+    const { mensajeId } = req.params;
+    const { userId, paraTodos } = req.body;
 
-      if (paraTodos) {
-        await ChatService.eliminarMensaje(mensajeId);
-      } else {
-        await ChatService.ocultarMensajeParaUsuario(mensajeId, userId);
-      }
-
-      res.status(200).json({ ok: true });
-    } catch (error) {
-      console.error("Error eliminando mensaje:", error);
-      res.status(400).json({ error: error.message });
+    if (!mensajeId) {
+      return res.status(400).json({ error: "Se requiere mensajeId" });
     }
+
+    if (paraTodos) {
+      await ChatService.eliminarMensaje(mensajeId);
+    } else {
+      if (!userId) {
+        return res.status(400).json({ error: "Se requiere userId para eliminar solo para mí" });
+      }
+      await ChatService.ocultarMensajeParaUsuario(mensajeId, userId);
+    }
+
+    res.status(200).json({ ok: true });
+  } catch (error) {
+    console.error("Error eliminando mensaje:", error);
+    res.status(400).json({ error: error.message });
   }
+}
+
+  static async editarGrupo(req, res) {
+  try {
+    const { conversacionId } = req.params;
+    const { nombre } = req.body;
+    const nombreArchivoFoto = req.file ? req.file.filename : null;
+
+    const grupo = await ChatService.editarGrupo(conversacionId, { nombre, nombreArchivoFoto });
+    res.status(200).json(grupo);
+  } catch (error) {
+    console.error("Error editando grupo:", error);
+    res.status(400).json({ error: error.message });
+  }
+}
+
+static async agregarParticipante(req, res) {
+  try {
+    const { conversacionId } = req.params;
+    const { uid } = req.body;
+
+    if (!uid) return res.status(400).json({ error: "Se requiere uid" });
+
+    const grupo = await ChatService.agregarParticipanteGrupo(conversacionId, uid);
+    res.status(200).json(grupo);
+  } catch (error) {
+    console.error("Error agregando participante:", error);
+    res.status(400).json({ error: error.message });
+  }
+}
+
+static async eliminarParticipante(req, res) {
+  try {
+    const { conversacionId, uid } = req.params;
+
+    const grupo = await ChatService.eliminarParticipanteGrupo(conversacionId, uid);
+    res.status(200).json(grupo);
+  } catch (error) {
+    console.error("Error eliminando participante:", error);
+    res.status(400).json({ error: error.message });
+  }
+}
 }
 
 module.exports = ChatController;

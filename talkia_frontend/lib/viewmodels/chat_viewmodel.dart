@@ -201,10 +201,12 @@ class ChatViewModel extends ChangeNotifier {
     }
   }
 
-  Future<ConversacionModel?> crearGrupo({
+    Future<ConversacionModel?> crearGrupo({
     required String creadorId,
     required String nombre,
     required List<String> participantes,
+    Uint8List? fotoBytes,
+    String? nombreArchivoFoto,
   }) async {
     _setLoading(true);
     try {
@@ -212,11 +214,34 @@ class ChatViewModel extends ChangeNotifier {
         nombre: nombre,
         creadorId: creadorId,
         participantes: participantes,
+        fotoBytes: fotoBytes,
+        nombreArchivoFoto: nombreArchivoFoto,
       );
       _setLoading(false);
       return grupo;
     } catch (e) {
       _setError(e.toString().replaceFirst('Exception: ', ''));
+      return null;
+    }
+  }
+
+  // Ahora devuelve el grupo actualizado (o null si falló)
+  Future<ConversacionModel?> editarGrupo({
+    required String conversacionId,
+    String? nombre,
+    Uint8List? fotoBytes,
+    String? nombreArchivoFoto,
+  }) async {
+    try {
+      return await ChatService.editarGrupo(
+        conversacionId: conversacionId,
+        nombre: nombre,
+        fotoBytes: fotoBytes,
+        nombreArchivoFoto: nombreArchivoFoto,
+      );
+    } catch (e) {
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
       return null;
     }
   }
@@ -285,6 +310,41 @@ class ChatViewModel extends ChangeNotifier {
     } finally {
       _transcribiendoIds.remove(mensajeId);
       notifyListeners();
+    }
+  }
+
+  
+  Future<bool> agregarParticipanteGrupo({
+    required String conversacionId,
+    required String uid,
+  }) async {
+    try {
+      await ChatService.agregarParticipanteGrupo(
+        conversacionId: conversacionId,
+        uid: uid,
+      );
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> eliminarParticipanteGrupo({
+    required String conversacionId,
+    required String uid,
+  }) async {
+    try {
+      await ChatService.eliminarParticipanteGrupo(
+        conversacionId: conversacionId,
+        uid: uid,
+      );
+      return true;
+    } catch (e) {
+      _errorMessage = e.toString().replaceFirst('Exception: ', '');
+      notifyListeners();
+      return false;
     }
   }
 }

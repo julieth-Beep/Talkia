@@ -13,12 +13,14 @@ import '../../data/services/VideoCall_Service.dart';
 import '../../data/services/Chat_Service.dart';
 import 'DetallesContactoView.dart';
 import 'DetallesGrupoView.dart';
+import '../../data/models/Conversacion_Model.dart';
 
 class ChatView extends StatefulWidget {
   final String conversacionId;
   final String? otroUsuarioId;
   final String? otroUsuarioNombre;
   final String? titulo;
+  final String? fotoUrl; // 👈 NUEVO
   final bool esGrupo;
 
   const ChatView({
@@ -27,6 +29,7 @@ class ChatView extends StatefulWidget {
     this.otroUsuarioId,
     this.otroUsuarioNombre,
     this.titulo,
+    this.fotoUrl, // 👈 NUEVO
     this.esGrupo = false,
   });
 
@@ -44,6 +47,10 @@ class _ChatViewState extends State<ChatView> {
 
   String? _nombreMostrar;
   String? _fotoMostrar;
+
+  // Datos del grupo (se actualizan si se editan desde Detalles)
+  String? _tituloGrupo;
+  String? _fotoGrupo;
 
   // Variable para el hover en Web
   String? _mensajeHoverId;
@@ -76,6 +83,8 @@ class _ChatViewState extends State<ChatView> {
   @override
   void initState() {
     super.initState();
+    _tituloGrupo = widget.titulo;
+    _fotoGrupo = widget.fotoUrl;
     _mensajeController.addListener(() => setState(() {}));
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final chatVM = context.read<ChatViewModel>();
@@ -250,6 +259,7 @@ class _ChatViewState extends State<ChatView> {
 
   Widget _buildAvatarChat() {
     if (widget.esGrupo) {
+      final fotoGrupoUrl = _completarUrl(_fotoGrupo ?? '');
       return Container(
         width: 40,
         height: 40,
@@ -257,7 +267,18 @@ class _ChatViewState extends State<ChatView> {
           color: _accent.withValues(alpha: 0.1),
           shape: BoxShape.circle,
         ),
-        child: Icon(Icons.group, color: _accent, size: 22),
+        child: ClipOval(
+          child: fotoGrupoUrl.isNotEmpty
+              ? Image.network(
+                  fotoGrupoUrl,
+                  fit: BoxFit.cover,
+                  width: 40,
+                  height: 40,
+                  errorBuilder: (_, __, ___) =>
+                      Icon(Icons.group, color: _accent, size: 22),
+                )
+              : Icon(Icons.group, color: _accent, size: 22),
+        ),
       );
     }
 
@@ -583,7 +604,7 @@ class _ChatViewState extends State<ChatView> {
     }
 
     final tituloChat = widget.esGrupo
-        ? (widget.titulo ?? "Grupo")
+        ? (_tituloGrupo ?? "Grupo")
         : (_nombreMostrar ?? widget.otroUsuarioNombre ?? "Chat");
 
     return Scaffold(
@@ -1103,18 +1124,24 @@ class _ChatViewState extends State<ChatView> {
     );
   }
 
-  void _abrirDetalles() {
+  Future<void> _abrirDetalles() async {
     if (widget.esGrupo) {
-      Navigator.push(
+      final actualizado = await Navigator.push<ConversacionModel>(
         context,
         MaterialPageRoute(
           builder: (context) => DetallesGrupoView(
-            nombre: widget.titulo ?? "Grupo",
-            fotoUrl: null,
+            nombre: _tituloGrupo ?? "Grupo",
+            fotoUrl: _fotoGrupo,
             conversacionId: widget.conversacionId,
           ),
         ),
       );
+      if (actualizado != null && mounted) {
+        setState(() {
+          _tituloGrupo = actualizado.nombre ?? _tituloGrupo;
+          _fotoGrupo = actualizado.fotoUrl ?? _fotoGrupo;
+        });
+      }
     } else {
       Navigator.push(
         context,

@@ -11,7 +11,8 @@ class ConversacionModel {
   final bool esGrupo;
   final int? cantidadMiembros;
   final String? nombreMostrar;  
-  final bool esContacto;         
+  final bool esContacto;
+  final String? fotoUrl;         
 
   ConversacionModel({
     required this.id,
@@ -27,6 +28,7 @@ class ConversacionModel {
     this.cantidadMiembros,
     this.nombreMostrar,        
     this.esContacto = false,   
+    this.fotoUrl,
   });
 
   factory ConversacionModel.fromJson(Map<String, dynamic> json) {
@@ -45,7 +47,8 @@ class ConversacionModel {
       esGrupo: json['tipo'] == 'grupal',
       cantidadMiembros: json['cantidadMiembros'],
       nombreMostrar: json['nombreMostrar'],        
-      esContacto: json['esContacto'] ?? false,      
+      esContacto: json['esContacto'] ?? false,  
+      fotoUrl: json['foto_url'],    
     );
   }
 }

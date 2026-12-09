@@ -2,14 +2,14 @@ class MensajeModel {
   final String? id;
   final String conversacionId;
   final String remitenteId;
-  final String tipo; // "texto" o "audio"
+  final String tipo;
   final String? textoOriginal;
   final String? idiomaOriginal;
   final Map<String, String> textoTraducido;
   final String? audioUrl;
   final DateTime fecha;
   final bool leido;
-  final String? remitenteNombre; // ← campo nuevo
+  final String? remitenteNombre;
 
   MensajeModel({
     this.id,

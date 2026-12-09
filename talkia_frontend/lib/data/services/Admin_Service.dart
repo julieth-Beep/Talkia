@@ -3,29 +3,22 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import '../models/Usuario_Model.dart';
-import 'Usuario_Service.dart'; // para reutilizar obtenerToken()
+import 'Usuario_Service.dart';
 
 class AdminService {
   
   static String get baseUrl {
     if (kIsWeb) {
-      // Flutter Web (Chrome, Edge, etc.)
       return "http://localhost:3000/api/admin";
     } else if (Platform.isAndroid) {
-      // Emulador de Android (10.0.2.2 apunta al localhost de tu PC)
-      // Si pruebas en un celular físico, cambia esto por tu IP local (ej. 192.168.1.X)
       return "http://10.0.2.2:3000/api/admin";
     } else if (Platform.isIOS) {
-      // Simulador de iOS
       return "http://localhost:3000/api/admin";
     } else {
-      // Windows, macOS, Linux (desktop)
       return "http://localhost:3000/api/admin";
     }
   }
 
-  // ─── HEADERS CON JWT ─────────────────────────────────────
-  // Toda petición de admin manda el token guardado en el login
   static Future<Map<String, String>> _headers() async {
     final token = await UsuarioService.obtenerToken();
     return {

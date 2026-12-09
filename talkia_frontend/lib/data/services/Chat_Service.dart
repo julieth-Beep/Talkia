@@ -53,31 +53,32 @@ class ChatService {
   }
 
   static Future<List<MensajeModel>> obtenerMensajes(
-  String conversacionId, {
-  int limit = 50,
-  String? userId,
-}) async {
-  final uid = (userId != null && userId.isNotEmpty) ? "&userId=$userId" : "";
-  final response = await http.get(
-    Uri.parse("$baseUrl/mensajes/$conversacionId?limit=$limit$uid"),
-  );
+    String conversacionId, {
+    int limit = 50,
+    String? userId,
+  }) async {
+    final uid = (userId != null && userId.isNotEmpty) ? "&userId=$userId" : "";
+    final response = await http.get(
+      Uri.parse("$baseUrl/mensajes/$conversacionId?limit=$limit$uid"),
+    );
 
-  var data = jsonDecode(response.body);
+    var data = jsonDecode(response.body);
 
-  if (response.statusCode == 200) {
-    for (var mensaje in data) {
-      if (mensaje['audioUrl'] != null) {
-        String audioUrl = mensaje['audioUrl'];
-        if (audioUrl.startsWith('/')) {
-          mensaje['audioUrl'] = "$audioBaseUrl$audioUrl";
+    if (response.statusCode == 200) {
+      for (var mensaje in data) {
+        if (mensaje['audioUrl'] != null) {
+          String audioUrl = mensaje['audioUrl'];
+          if (audioUrl.startsWith('/')) {
+            mensaje['audioUrl'] = "$audioBaseUrl$audioUrl";
+          }
         }
       }
+      return List<MensajeModel>.from(data.map((m) => MensajeModel.fromJson(m)));
+    } else {
+      throw Exception(data["error"] ?? "Error al obtener mensajes");
     }
-    return List<MensajeModel>.from(data.map((m) => MensajeModel.fromJson(m)));
-  } else {
-    throw Exception(data["error"] ?? "Error al obtener mensajes");
   }
-}
+
   static Future<ConversacionModel> obtenerOCrearConversacion({
     required String uid1,
     required String uid2,
@@ -166,7 +167,37 @@ class ChatService {
     required String nombre,
     required String creadorId,
     required List<String> participantes,
+    Uint8List? fotoBytes,
+    String? nombreArchivoFoto,
   }) async {
+    // Con foto: multipart
+    if (fotoBytes != null && nombreArchivoFoto != null) {
+      final request = http.MultipartRequest(
+        "POST",
+        Uri.parse("$baseUrl/grupo"),
+      );
+      request.fields["nombre"] = nombre;
+      request.fields["creadorId"] = creadorId;
+      request.fields["participantes"] = jsonEncode(participantes);
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          "foto",
+          fotoBytes,
+          filename: nombreArchivoFoto,
+        ),
+      );
+
+      final response = await request.send();
+      final responseBody = await response.stream.bytesToString();
+      final data = jsonDecode(responseBody);
+
+      if (response.statusCode == 201) {
+        return ConversacionModel.fromJson(data);
+      }
+      throw Exception(data["error"] ?? "Error al crear el grupo");
+    }
+
+    // Sin foto: JSON como antes
     final response = await http.post(
       Uri.parse("$baseUrl/grupo"),
       headers: {"Content-Type": "application/json"},
@@ -219,7 +250,9 @@ class ChatService {
     String? userId,
   }) async {
     final uri = userId != null && userId.isNotEmpty
-        ? Uri.parse("$baseUrl/conversacion/$conversacionId/mensajes?userId=$userId")
+        ? Uri.parse(
+            "$baseUrl/conversacion/$conversacionId/mensajes?userId=$userId",
+          )
         : Uri.parse("$baseUrl/conversacion/$conversacionId/mensajes");
 
     final response = await http.delete(
@@ -309,6 +342,72 @@ class ChatService {
       return MensajeModel.fromJson(data);
     } else {
       throw Exception(data["error"] ?? "Error al transcribir audio");
+    }
+  }
+
+  static Future<ConversacionModel> editarGrupo({
+    required String conversacionId,
+    String? nombre,
+    Uint8List? fotoBytes,
+    String? nombreArchivoFoto,
+  }) async {
+    final request = http.MultipartRequest(
+      "PATCH",
+      Uri.parse("$baseUrl/grupo/$conversacionId"),
+    );
+
+    if (nombre != null && nombre.trim().isNotEmpty) {
+      request.fields["nombre"] = nombre.trim();
+    }
+
+    if (fotoBytes != null && nombreArchivoFoto != null) {
+      request.files.add(
+        http.MultipartFile.fromBytes(
+          "foto",
+          fotoBytes,
+          filename: nombreArchivoFoto,
+        ),
+      );
+    }
+
+    final response = await request.send();
+    final responseBody = await response.stream.bytesToString();
+    final data = jsonDecode(responseBody);
+
+    if (response.statusCode == 200) {
+      return ConversacionModel.fromJson(data);
+    } else {
+      throw Exception(data["error"] ?? "Error al editar el grupo");
+    }
+  }
+
+  static Future<void> agregarParticipanteGrupo({
+    required String conversacionId,
+    required String uid,
+  }) async {
+    final response = await http.post(
+      Uri.parse("$baseUrl/grupo/$conversacionId/participante"),
+      headers: {"Content-Type": "application/json"},
+      body: jsonEncode({"uid": uid}),
+    );
+
+    if (response.statusCode != 200) {
+      final data = jsonDecode(response.body);
+      throw Exception(data["error"] ?? "Error al agregar participante");
+    }
+  }
+
+  static Future<void> eliminarParticipanteGrupo({
+    required String conversacionId,
+    required String uid,
+  }) async {
+    final response = await http.delete(
+      Uri.parse("$baseUrl/grupo/$conversacionId/participante/$uid"),
+    );
+
+    if (response.statusCode != 200) {
+      final data = jsonDecode(response.body);
+      throw Exception(data["error"] ?? "Error al eliminar participante");
     }
   }
 }
