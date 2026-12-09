@@ -3,7 +3,8 @@ import 'package:provider/provider.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/chat_viewmodel.dart';
 import '../../data/services/Chat_Service.dart';
-import '../../data/services/VideoCall_Service.dart';
+import '../llamadas/SubtitulosLlamadaView.dart';
+import '../../data/services/Usuario_Service.dart';
 import '../../widgets/accion_circular.dart';
 import '../../widgets/opcion_lista.dart';
 import '../../widgets/opcion_icono_verde.dart';
@@ -83,10 +84,17 @@ class _DetallesGrupoViewState extends State<DetallesGrupoView> {
 
     setState(() => _conectandoLlamada = true);
     try {
-      await VideoCallService.iniciarLlamada(
-        conversacionId: widget.conversacionId!,
-        nombreUsuario: user.nombre,
-        correoUsuario: user.correo,
+      try { await UsuarioService.notificarLlamada(conversacionId: widget.conversacionId!); } catch (e) { debugPrint('Aviso de llamada no enviado: $e'); }
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => SubtitulosLlamadaView(
+            conversacionId: widget.conversacionId!,
+            otroUsuarioNombre: widget.nombre,
+            esGrupo: true,
+          ),
+        ),
       );
     } catch (e) {
       if (!mounted) return;

@@ -12,9 +12,9 @@ class AdminService {
       // Flutter Web (Chrome, Edge, etc.)
       return "http://localhost:3000/api/admin";
     } else if (Platform.isAndroid) {
-      // Emulador de Android (10.0.2.2 apunta al localhost de tu PC)
+      // Emulador de Android (127.0.0.1 apunta al localhost de tu PC)
       // Si pruebas en un celular físico, cambia esto por tu IP local (ej. 192.168.1.X)
-      return "http://10.0.2.2:3000/api/admin";
+      return "http://127.0.0.1:3000/api/admin";
     } else if (Platform.isIOS) {
       // Simulador de iOS
       return "http://localhost:3000/api/admin";

@@ -1,55 +1,341 @@
-const admin = require("firebase-admin");
 const db = require("../config/firebase");
+const { FieldValue } = require("firebase-admin/firestore");
 
 class MensajeRepository {
-  // Guardar un mensaje en Firestore
+
+  // ==========================================
+  // GUARDAR MENSAJE
+  // ==========================================
+
   static async guardar(mensaje) {
-    const docRef = await db.collection("mensajes").add({ ...mensaje });
-    return { id: docRef.id, ...mensaje };
+    const nuevoMensaje = {
+      ...mensaje,
+      leido: false,
+      leidoPor: [],
+      ocultos: [],
+      fecha: mensaje.fecha || new Date().toISOString(),
+    };
+
+    const docRef = await db
+      .collection("mensajes")
+      .add(nuevoMensaje);
+
+    return {
+      id: docRef.id,
+      ...nuevoMensaje,
+    };
   }
 
-  // Obtener mensajes de una conversación (ordenados por fecha)
-  static async obtenerPorConversacion(conversacionId, limit = 50) {
-    // Quitamos el .orderBy de Firestore para evitar el error de índice compuesto
+  // ==========================================
+  // OBTENER MENSAJE POR ID
+  // ==========================================
+
+  static async obtenerPorId(mensajeId) {
+    const doc = await db
+      .collection("mensajes")
+      .doc(mensajeId)
+      .get();
+
+    if (!doc.exists) return null;
+
+    return {
+      id: doc.id,
+      ...doc.data(),
+    };
+  }
+
+  // ==========================================
+  // ACTUALIZAR MENSAJE
+  // ==========================================
+
+  static async actualizar(mensajeId, cambios) {
+    const docRef = db
+      .collection("mensajes")
+      .doc(mensajeId);
+
+    await docRef.update(cambios);
+
+    const doc = await docRef.get();
+
+    return {
+      id: doc.id,
+      ...doc.data(),
+    };
+  }
+
+  // ==========================================
+  // OBTENER MENSAJES DE UNA CONVERSACIÓN
+  // ==========================================
+
+  static async obtenerPorConversacion(
+    conversacionId,
+    limit = 50,
+    antes = null,
+    userId = null
+  ) {
+    const limite = Math.min(
+      200,
+      Math.max(1, parseInt(limit, 10) || 50)
+    );
+
+    const consultaBase = db
+      .collection("mensajes")
+      .where("conversacionId", "==", conversacionId);
+
+    let mensajes;
+
+    try {
+      let consulta = consultaBase;
+
+      if (antes) {
+        consulta = consulta.where("fecha", "<", antes);
+      }
+
+      consulta = consulta.orderBy("fecha", "desc");
+
+      // Si se filtran mensajes ocultos, necesitamos
+      // consultar todos los candidatos para completar la página.
+      if (!userId) {
+        consulta = consulta.limit(limite);
+      }
+
+      const snapshot = await consulta.get();
+
+      mensajes = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data(),
+      }));
+
+    } catch (error) {
+      const detalle = String(error.message || "");
+
+      const faltaIndice =
+        error.code === 9 ||
+        /FAILED_PRECONDITION|requires an index/i.test(detalle);
+
+      if (!faltaIndice) {
+        throw error;
+      }
+
+      // Alternativa cuando todavía no existe
+      // el índice compuesto en Firebase.
+      if (!this._avisoIndice) {
+        this._avisoIndice = true;
+
+        console.warn(
+          "Falta el índice de mensajes. " +
+          "Se utilizará ordenamiento en memoria."
+        );
+      }
+
+      const snapshot = await consultaBase.get();
+
+      mensajes = snapshot.docs.map(doc => ({
+        id: doc.id,
+        ...doc.data(),
+      }));
+    }
+
+    if (antes) {
+      const fechaLimite = new Date(antes).getTime();
+
+      mensajes = mensajes.filter(mensaje =>
+        new Date(mensaje.fecha).getTime() < fechaLimite
+      );
+    }
+
+    if (userId) {
+      mensajes = mensajes.filter(mensaje =>
+        !(mensaje.ocultos || []).includes(userId)
+      );
+    }
+
+    mensajes.sort((a, b) =>
+      new Date(b.fecha).getTime() -
+      new Date(a.fecha).getTime()
+    );
+
+    return mensajes.slice(0, limite);
+  }
+
+  // ==========================================
+  // OBTENER ÚLTIMO MENSAJE
+  // ==========================================
+
+  static async obtenerUltimoDeConversacion(
+    conversacionId
+  ) {
+    const mensajes = await this.obtenerPorConversacion(
+      conversacionId,
+      1
+    );
+
+    return mensajes[0] || null;
+  }
+
+  // ==========================================
+  // MARCAR MENSAJES COMO LEÍDOS
+  // ==========================================
+
+  static async marcarComoLeidos(
+    conversacionId,
+    userId
+  ) {
+    if (!conversacionId || !userId) {
+      throw new Error("Datos de lectura incompletos.");
+    }
+
+    const conversacion = await db
+      .collection("conversaciones")
+      .doc(conversacionId)
+      .get();
+
+    if (!conversacion.exists) {
+      throw new Error("Conversación no encontrada.");
+    }
+
+    const datosConversacion = conversacion.data();
+
+    const participantes =
+      datosConversacion.participantes || [];
+
+    if (!participantes.includes(userId)) {
+      throw new Error("Usuario no autorizado.");
+    }
+
+    const esGrupo =
+      datosConversacion.tipo === "grupal";
+
+    // Consulta sencilla para evitar índices compuestos.
     const snapshot = await db
       .collection("mensajes")
       .where("conversacionId", "==", conversacionId)
-      .limit(limit * 2) // Traemos un poco más por seguridad
       .get();
 
-    if (snapshot.empty) return [];
+    const pendientes = snapshot.docs.filter(doc => {
+      const mensaje = doc.data();
 
-    // Mapeamos y ordenamos en memoria
-    const mensajes = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+      if (mensaje.remitenteId === userId) {
+        return false;
+      }
 
-    // Ordenar del más nuevo al más viejo
-    mensajes.sort((a, b) => {
-      const fa = new Date(a.fecha).getTime();
-      const fb = new Date(b.fecha).getTime();
-      return fb - fa;
+      if ((mensaje.ocultos || []).includes(userId)) {
+        return false;
+      }
+
+      if ((mensaje.leidoPor || []).includes(userId)) {
+        return false;
+      }
+
+      if (!esGrupo && mensaje.leido === true) {
+        return false;
+      }
+
+      return true;
     });
 
-    return mensajes.slice(0, limit);
+    let actualizados = 0;
+
+    // Firestore admite hasta 500 operaciones por lote.
+    for (let i = 0; i < pendientes.length; i += 450) {
+      const batch = db.batch();
+
+      const bloque = pendientes.slice(i, i + 450);
+
+      bloque.forEach(doc => {
+        const cambios = {
+          leidoPor: FieldValue.arrayUnion(userId),
+        };
+
+        // Confirmación de lectura individual.
+        if (!esGrupo) {
+          cambios.leido = true;
+        }
+
+        batch.update(doc.ref, cambios);
+      });
+
+      await batch.commit();
+
+      actualizados += bloque.length;
+    }
+
+    return actualizados;
   }
 
-  // Marcar mensajes como leídos (para el otro usuario)
-  static async marcarComoLeidos(conversacionId, userId) {
+  // ==========================================
+  // CONTAR MENSAJES NO LEÍDOS
+  // ==========================================
+
+  static async contarNoLeidos(
+    conversacionId,
+    userId,
+    esGrupo = false
+  ) {
     const snapshot = await db
       .collection("mensajes")
       .where("conversacionId", "==", conversacionId)
-      .where("remitenteId", "!=", userId)
-      .where("leido", "==", false)
       .get();
 
-    const batch = db.batch();
-    snapshot.docs.forEach(doc => {
-      batch.update(doc.ref, { leido: true });
-    });
-    await batch.commit();
+    let cantidad = 0;
+
+    for (const doc of snapshot.docs) {
+      const mensaje = doc.data();
+
+      if (mensaje.remitenteId === userId) {
+        continue;
+      }
+
+      if ((mensaje.ocultos || []).includes(userId)) {
+        continue;
+      }
+
+      if ((mensaje.leidoPor || []).includes(userId)) {
+        continue;
+      }
+
+      if (!esGrupo && mensaje.leido === true) {
+        continue;
+      }
+
+      cantidad++;
+    }
+
+    return cantidad;
   }
 
-  // Eliminar todos los mensajes de una conversación
-  static async eliminarPorConversacion(conversacionId) {
+  // ==========================================
+  // CONTAR MENSAJES PENDIENTES POR CONVERSACIÓN
+  // ==========================================
+
+  static async obtenerNoLeidosPorUsuario(userId) {
+    const snapshot = await db
+      .collection("conversaciones")
+      .where("participantes", "array-contains", userId)
+      .get();
+
+    const conteos = {};
+
+    for (const doc of snapshot.docs) {
+      const conversacion = doc.data();
+
+      conteos[doc.id] = await this.contarNoLeidos(
+        doc.id,
+        userId,
+        conversacion.tipo === "grupal"
+      );
+    }
+
+    return conteos;
+  }
+
+  // ==========================================
+  // ELIMINAR TODOS LOS MENSAJES
+  // ==========================================
+
+  static async eliminarPorConversacion(
+    conversacionId
+  ) {
     const snapshot = await db
       .collection("mensajes")
       .where("conversacionId", "==", conversacionId)
@@ -57,37 +343,70 @@ class MensajeRepository {
 
     if (snapshot.empty) return 0;
 
-    // Firestore permite máximo 500 operaciones por batch
     const docs = snapshot.docs;
+
     let eliminados = 0;
 
-    for (let i = 0; i < docs.length; i += 500) {
+    for (let i = 0; i < docs.length; i += 450) {
       const batch = db.batch();
-      docs.slice(i, i + 500).forEach(doc => batch.delete(doc.ref));
+
+      const bloque = docs.slice(i, i + 450);
+
+      bloque.forEach(doc => {
+        batch.delete(doc.ref);
+      });
+
       await batch.commit();
-      eliminados += Math.min(500, docs.length - i);
+
+      eliminados += bloque.length;
     }
 
     return eliminados;
   }
 
-  // Eliminar un mensaje por ID
+  // ==========================================
+  // ELIMINAR MENSAJE POR ID
+  // ==========================================
+
   static async eliminarPorId(mensajeId) {
-    const docRef = db.collection("mensajes").doc(mensajeId);
+    const docRef = db
+      .collection("mensajes")
+      .doc(mensajeId);
+
     const doc = await docRef.get();
-    if (!doc.exists) throw new Error("Mensaje no encontrado");
+
+    if (!doc.exists) {
+      throw new Error("Mensaje no encontrado.");
+    }
+
     await docRef.delete();
+
+    return true;
   }
 
-  // "Eliminar para mí": agrega el userId al array 'ocultos' del mensaje
-  static async ocultarParaUsuario(mensajeId, userId) {
-    const docRef = db.collection("mensajes").doc(mensajeId);
+  // ==========================================
+  // ELIMINAR MENSAJE SOLO PARA UN USUARIO
+  // ==========================================
+
+  static async ocultarParaUsuario(
+    mensajeId,
+    userId
+  ) {
+    const docRef = db
+      .collection("mensajes")
+      .doc(mensajeId);
+
     const doc = await docRef.get();
-    if (!doc.exists) throw new Error("Mensaje no encontrado");
+
+    if (!doc.exists) {
+      throw new Error("Mensaje no encontrado.");
+    }
 
     await docRef.update({
-      ocultos: admin.firestore.FieldValue.arrayUnion(userId),
+      ocultos: FieldValue.arrayUnion(userId),
     });
+
+    return true;
   }
 
   // "Vaciar chat solo para mí": agrega userId a 'ocultos' en todos los mensajes de la conversación

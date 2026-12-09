@@ -4,6 +4,8 @@
 <dict>
 	<key>NSCameraUsageDescription</key>
 	<string>Talkia necesita la cámara para las videollamadas.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Talkia usa el reconocimiento de voz para mostrar subtítulos traducidos en las videollamadas.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Talkia necesita el micrófono para llamadas y mensajes de voz.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
