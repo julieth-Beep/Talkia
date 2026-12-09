@@ -1,144 +1,371 @@
 const ChatService = require("../services/ChatService");
 const fs = require("fs");
 
+// ==========================================
+// MANEJO DE ERRORES
+// ==========================================
+
+function responderError(res, error) {
+  const mensaje = error.message || "Error interno.";
+
+  console.error("Error en ChatController:", mensaje);
+
+  if (
+    mensaje.includes("RESOURCE_EXHAUSTED") ||
+    mensaje.includes("Quota exceeded")
+  ) {
+    return res.status(503).json({
+      error: "Límite de uso de Firebase alcanzado.",
+    });
+  }
+
+  if (
+    mensaje.includes("no autorizado") ||
+    mensaje.includes("No autorizado") ||
+    mensaje.includes("no pertenece") ||
+    mensaje.includes("Solo puedes")
+  ) {
+    return res.status(403).json({
+      error: mensaje,
+    });
+  }
+
+  if (
+    mensaje.includes("no encontrado") ||
+    mensaje.includes("no encontrada")
+  ) {
+    return res.status(404).json({
+      error: mensaje,
+    });
+  }
+
+  return res.status(400).json({
+    error: mensaje,
+  });
+}
+
+// ==========================================
+// VALIDAR USUARIO AUTENTICADO
+// ==========================================
+
+function obtenerUsuarioAutenticado(req, res) {
+  const uid = req.usuario?.uid;
+
+  if (!uid) {
+    res.status(401).json({
+      error: "Debes iniciar sesión.",
+    });
+
+    return null;
+  }
+
+  return uid;
+}
+
 class ChatController {
-  //  Enviar mensaje
+
+  // ==========================================
+  // ENVIAR MENSAJE DE TEXTO
+  // ==========================================
+
   static async enviarMensaje(req, res) {
     try {
-      const { conversacionId, remitenteId, texto } = req.body;
+      const uid = obtenerUsuarioAutenticado(req, res);
 
-      if (!conversacionId || !remitenteId || !texto) {
-        return res.status(400).json({ error: "Faltan datos requeridos" });
+      if (!uid) return;
+
+      const {
+        conversacionId,
+        remitenteId,
+        texto,
+      } = req.body;
+
+      if (
+        !conversacionId ||
+        typeof texto !== "string" ||
+        !texto.trim()
+      ) {
+        return res.status(400).json({
+          error: "Faltan datos requeridos.",
+        });
+      }
+
+      if (remitenteId && remitenteId !== uid) {
+        return res.status(403).json({
+          error: "No puedes enviar mensajes como otro usuario.",
+        });
       }
 
       const mensaje = await ChatService.enviarMensaje({
         conversacionId,
-        remitenteId,
-        texto
+        remitenteId: uid,
+        texto: texto.trim(),
       });
 
-      res.status(201).json(mensaje);
+      return res.status(201).json(mensaje);
+
     } catch (error) {
-      console.error("Error enviando mensaje:", error);
-      res.status(400).json({ error: error.message });
+      return responderError(res, error);
     }
   }
 
-  //  Obtener mensajes de una conversación
+  // ==========================================
+  // OBTENER MENSAJES
+  // ==========================================
+
   static async obtenerMensajes(req, res) {
     try {
+      const uid = obtenerUsuarioAutenticado(req, res);
+
+      if (!uid) return;
+
       const { conversacionId } = req.params;
-      const { limit } = req.query;
-      const userId = req.query.userId || null;
+      const { limit, antes } = req.query;
+
+      const limite = Math.min(
+        200,
+        Math.max(1, parseInt(limit, 10) || 50)
+      );
+
+      if (
+        antes &&
+        !Number.isFinite(Date.parse(antes))
+      ) {
+        return res.status(400).json({
+          error: "Fecha de paginación inválida.",
+        });
+      }
 
       const mensajes = await ChatService.obtenerMensajes(
         conversacionId,
-        limit ? parseInt(limit) : 50,
-        userId
+        limite,
+        uid,
+        antes || null
       );
 
-      res.status(200).json(mensajes);
+      return res.status(200).json(mensajes);
+
     } catch (error) {
-      console.error("Error obteniendo mensajes:", error);
-      res.status(400).json({ error: error.message });
+      return responderError(res, error);
     }
   }
 
-  //  Obtener o crear conversación
+  // ==========================================
+  // OBTENER O CREAR CONVERSACIÓN
+  // ==========================================
+
   static async obtenerOCrearConversacion(req, res) {
     try {
+      const uid = obtenerUsuarioAutenticado(req, res);
+
+      if (!uid) return;
+
       const { uid1, uid2 } = req.body;
 
-      if (!uid1 || !uid2) {
-        return res.status(400).json({ error: "Se requieren dos IDs de usuario" });
+      if (!uid1 || !uid2 || uid1 === uid2) {
+        return res.status(400).json({
+          error: "Se requieren dos usuarios diferentes.",
+        });
       }
 
-      const conversacion = await ChatService.obtenerOCrearConversacion(uid1, uid2);
-      res.status(200).json(conversacion);
+      if (uid !== uid1 && uid !== uid2) {
+        return res.status(403).json({
+          error: "No autorizado.",
+        });
+      }
+
+      const conversacion =
+        await ChatService.obtenerOCrearConversacion(
+          uid1,
+          uid2
+        );
+
+      return res.status(200).json(conversacion);
+
     } catch (error) {
-      console.error("Error creando conversación:", error);
-      res.status(400).json({ error: error.message });
+      return responderError(res, error);
     }
   }
 
-  //  Obtener conversaciones del usuario
+  // ==========================================
+  // OBTENER CONVERSACIONES
+  // ==========================================
+
   static async obtenerConversaciones(req, res) {
     try {
+      const usuarioId =
+        obtenerUsuarioAutenticado(req, res);
+
+      if (!usuarioId) return;
+
       const { uid } = req.params;
-      const conversaciones = await ChatService.obtenerConversaciones(uid);
-      res.status(200).json(conversaciones);
+
+      if (uid !== usuarioId) {
+        return res.status(403).json({
+          error: "No puedes consultar conversaciones de otro usuario.",
+        });
+      }
+
+      const conversaciones =
+        await ChatService.obtenerConversaciones(uid);
+
+      return res.status(200).json(conversaciones);
+
     } catch (error) {
-      console.error("Error obteniendo conversaciones:", error);
-      res.status(400).json({ error: error.message });
+      return responderError(res, error);
     }
   }
 
-  //  Marcar mensajes como leídos
+  // ==========================================
+  // MARCAR MENSAJES COMO LEÍDOS
+  // ==========================================
+
   static async marcarComoLeidos(req, res) {
     try {
+      const uid = obtenerUsuarioAutenticado(req, res);
+
+      if (!uid) return;
+
       const { conversacionId } = req.params;
       const { userId } = req.body;
 
-      if (!userId) {
-        return res.status(400).json({ error: "Se requiere userId" });
+      if (userId && userId !== uid) {
+        return res.status(403).json({
+          error: "No autorizado.",
+        });
       }
 
-      await ChatService.marcarComoLeidos(conversacionId, userId);
-      res.status(200).json({ message: "Mensajes marcados como leídos" });
+      const resultado =
+        await ChatService.marcarComoLeidos(
+          conversacionId,
+          uid
+        );
+
+      return res.status(200).json({
+        ...resultado,
+        message: "Mensajes marcados como leídos.",
+      });
+
     } catch (error) {
-      console.error("Error marcando mensajes como leídos:", error);
-      res.status(400).json({ error: error.message });
+      return responderError(res, error);
     }
   }
+
+  // ==========================================
+  // TOTAL DE MENSAJES NO LEÍDOS
+  // ==========================================
+
+  static async obtenerTotalNoLeidos(req, res) {
+    try {
+      const uid = obtenerUsuarioAutenticado(req, res);
+
+      if (!uid) return;
+
+      const resultado =
+        await ChatService.obtenerTotalNoLeidos(uid);
+
+      return res.status(200).json(resultado);
+
+    } catch (error) {
+      return responderError(res, error);
+    }
+  }
+
+  // ==========================================
+  // ENVIAR MENSAJE DE AUDIO
+  // ==========================================
 
   static async enviarMensajeAudio(req, res) {
     try {
-      const { conversacionId, remitenteId } = req.body;
+      const uid = obtenerUsuarioAutenticado(req, res);
 
-      if (!conversacionId || !remitenteId || !req.file) {
-        return res.status(400).json({ error: "Faltan datos o el archivo de audio" });
-      }
+      if (!uid) return;
 
-      const mensaje = await ChatService.enviarMensajeAudio({
+      const {
         conversacionId,
         remitenteId,
-        nombreArchivo: req.file.filename,
-      });
+      } = req.body;
 
-      res.status(201).json(mensaje);
+      if (!conversacionId || !req.file) {
+        return res.status(400).json({
+          error: "Faltan datos o el archivo de audio.",
+        });
+      }
+
+      if (remitenteId && remitenteId !== uid) {
+        return res.status(403).json({
+          error: "No autorizado.",
+        });
+      }
+
+      const mensaje =
+        await ChatService.enviarMensajeAudio({
+          conversacionId,
+          remitenteId: uid,
+          nombreArchivo: req.file.filename,
+        });
+
+      return res.status(201).json(mensaje);
+
     } catch (error) {
-      console.error("Error enviando audio:", error);
-      res.status(400).json({ error: error.message });
+      return responderError(res, error);
     }
   }
+
+  // ==========================================
+  // TRANSCRIBIR Y TRADUCIR AUDIO
+  // ==========================================
 
   static async transcribirMensajeAudio(req, res) {
     try {
+      const uid = obtenerUsuarioAutenticado(req, res);
+
+      if (!uid) return;
+
       const { mensajeId } = req.params;
       const { userId } = req.body;
 
-      if (!mensajeId || !userId) {
-        return res.status(400).json({ error: "Se requiere mensajeId y userId" });
+      if (!mensajeId) {
+        return res.status(400).json({
+          error: "Se requiere mensajeId.",
+        });
       }
 
-      const mensajeActualizado = await ChatService.transcribirMensajeAudio({
-        mensajeId,
-        userId,
-      });
+      if (userId && userId !== uid) {
+        return res.status(403).json({
+          error: "No autorizado.",
+        });
+      }
 
-      res.status(200).json(mensajeActualizado);
+      const mensajeActualizado =
+        await ChatService.transcribirMensajeAudio({
+          mensajeId,
+          userId: uid,
+        });
+
+      return res.status(200).json(
+        mensajeActualizado
+      );
+
     } catch (error) {
-      console.error("Error transcribiendo audio:", error);
-      res.status(400).json({ error: error.message });
+      return responderError(res, error);
     }
   }
 
-  // ─── Crear grupo ────────────────────────────────────────
-    // ─── Crear grupo (con foto opcional) ────────────────────
+  // ==========================================
+  // CREAR GRUPO (con soporte para foto)
+  // ==========================================
+
   static async crearGrupo(req, res) {
     try {
-      const { nombre, creadorId } = req.body;
-      let participantes = req.body.participantes;
+      const uid = obtenerUsuarioAutenticado(req, res);
+
+      if (!uid) {
+        if (req.file) fs.unlink(req.file.path, () => {});
+        return;
+      }
+
+      let { nombre, creadorId, participantes } = req.body;
 
       // En multipart los participantes llegan como string JSON
       if (typeof participantes === "string") {
@@ -149,128 +376,260 @@ class ChatController {
         }
       }
 
-      if (!creadorId) {
+      if (creadorId && creadorId !== uid) {
         if (req.file) fs.unlink(req.file.path, () => {});
-        return res.status(400).json({ error: "Se requiere creadorId" });
+        return res.status(403).json({
+          error: "No autorizado.",
+        });
+      }
+
+      if (
+        typeof nombre !== "string" ||
+        !nombre.trim() ||
+        !Array.isArray(participantes)
+      ) {
+        if (req.file) fs.unlink(req.file.path, () => {});
+        return res.status(400).json({
+          error: "Nombre o participantes inválidos.",
+        });
       }
 
       const nombreArchivoFoto = req.file ? req.file.filename : null;
 
       const grupo = await ChatService.crearGrupo({
-        nombre,
-        creadorId,
+        nombre: nombre.trim(),
+        creadorId: uid,
         participantes,
         nombreArchivoFoto,
       });
-      res.status(201).json(grupo);
+
+      return res.status(201).json(grupo);
+
     } catch (error) {
-      // Si falló la validación, no dejamos la foto huérfana en disco
       if (req.file) fs.unlink(req.file.path, () => {});
-      console.error("Error creando grupo:", error);
-      res.status(400).json({ error: error.message });
+      return responderError(res, error);
     }
   }
+
+  // ==========================================
+  // ELIMINAR CONVERSACIÓN VACÍA
+  // ==========================================
 
   static async eliminarSiEstaVacia(req, res) {
     try {
+      const uid = obtenerUsuarioAutenticado(req, res);
+
+      if (!uid) return;
+
       const { conversacionId } = req.params;
-      await ChatService.eliminarSiEstaVacia(conversacionId);
-      res.status(200).json({ mensaje: "Verificado" });
+
+      await ChatService.validarParticipante(
+        conversacionId,
+        uid
+      );
+
+      await ChatService.eliminarSiEstaVacia(
+        conversacionId
+      );
+
+      return res.status(200).json({
+        ok: true,
+        mensaje: "Conversación verificada.",
+      });
+
     } catch (error) {
-      res.status(400).json({ error: error.message });
+      return responderError(res, error);
     }
   }
+
+  // ==========================================
+  // OBTENER PARTICIPANTES DE UN GRUPO
+  // ==========================================
 
   static async obtenerParticipantes(req, res) {
     try {
+      const uid = obtenerUsuarioAutenticado(req, res);
+
+      if (!uid) return;
+
       const { conversacionId } = req.params;
-      const participantes = await ChatService.obtenerParticipantes(conversacionId);
-      res.status(200).json(participantes);
+
+      await ChatService.validarParticipante(
+        conversacionId,
+        uid
+      );
+
+      const participantes =
+        await ChatService.obtenerParticipantes(
+          conversacionId
+        );
+
+      return res.status(200).json(participantes);
+
     } catch (error) {
-      console.error("Error obteniendo participantes:", error);
-      res.status(400).json({ error: error.message });
+      return responderError(res, error);
     }
   }
 
-  // Vaciar chat: solo para el usuario si viene userId
+  // ==========================================
+  // VACIAR CONVERSACIÓN
+  // ==========================================
+
   static async vaciarConversacion(req, res) {
     try {
-      const { conversacionId } = req.params;
-      const userId = req.body?.userId || req.query?.userId || null;
+      const uid = obtenerUsuarioAutenticado(req, res);
 
-      const afectados = await ChatService.vaciarConversacion(conversacionId, userId);
-      res.status(200).json({ ok: true, afectados });
+      if (!uid) return;
+
+      const { conversacionId } = req.params;
+
+      await ChatService.validarParticipante(conversacionId, uid);
+
+      const userId = req.body?.userId || req.query?.userId || uid;
+
+      if (userId !== uid) {
+        return res.status(403).json({ error: "No autorizado." });
+      }
+
+      const afectados = await ChatService.vaciarConversacion(conversacionId, uid);
+
+      return res.status(200).json({
+        ok: true,
+        afectados,
+        eliminados: afectados,
+      });
+
     } catch (error) {
-      console.error("Error vaciando conversación:", error);
-      res.status(400).json({ error: error.message });
+      return responderError(res, error);
     }
   }
+
+  // ==========================================
+  // ELIMINAR MENSAJE
+  // ==========================================
 
   static async eliminarMensaje(req, res) {
-  try {
-    const { mensajeId } = req.params;
-    const { userId, paraTodos } = req.body;
+    try {
+      const uid = obtenerUsuarioAutenticado(req, res);
 
-    if (!mensajeId) {
-      return res.status(400).json({ error: "Se requiere mensajeId" });
-    }
+      if (!uid) return;
 
-    if (paraTodos) {
-      await ChatService.eliminarMensaje(mensajeId);
-    } else {
-      if (!userId) {
-        return res.status(400).json({ error: "Se requiere userId para eliminar solo para mí" });
+      const { mensajeId } = req.params;
+      const { userId, paraTodos = false } = req.body || {};
+
+      if (userId && userId !== uid) {
+        return res.status(403).json({
+          error: "No autorizado.",
+        });
       }
-      await ChatService.ocultarMensajeParaUsuario(mensajeId, userId);
-    }
 
-    res.status(200).json({ ok: true });
-  } catch (error) {
-    console.error("Error eliminando mensaje:", error);
-    res.status(400).json({ error: error.message });
+      if (typeof paraTodos !== "boolean") {
+        return res.status(400).json({
+          error: "El campo paraTodos debe ser booleano.",
+        });
+      }
+
+      const resultado =
+        await ChatService.eliminarMensaje(
+          mensajeId,
+          uid,
+          paraTodos
+        );
+
+      return res.status(200).json(resultado);
+
+    } catch (error) {
+      return responderError(res, error);
+    }
   }
-}
+
+  // ==========================================
+  // EDITAR GRUPO (con soporte para foto)
+  // ==========================================
 
   static async editarGrupo(req, res) {
-  try {
-    const { conversacionId } = req.params;
-    const { nombre } = req.body;
-    const nombreArchivoFoto = req.file ? req.file.filename : null;
+    try {
+      const uid = obtenerUsuarioAutenticado(req, res);
 
-    const grupo = await ChatService.editarGrupo(conversacionId, { nombre, nombreArchivoFoto });
-    res.status(200).json(grupo);
-  } catch (error) {
-    console.error("Error editando grupo:", error);
-    res.status(400).json({ error: error.message });
+      if (!uid) {
+        if (req.file) fs.unlink(req.file.path, () => {});
+        return;
+      }
+
+      const { conversacionId } = req.params;
+      const { nombre } = req.body;
+      const nombreArchivoFoto = req.file ? req.file.filename : null;
+
+      const grupo = await ChatService.editarGrupo(
+        conversacionId,
+        { nombre, nombreArchivoFoto },
+        uid
+      );
+
+      return res.status(200).json(grupo);
+
+    } catch (error) {
+      if (req.file) fs.unlink(req.file.path, () => {});
+      return responderError(res, error);
+    }
   }
-}
 
-static async agregarParticipante(req, res) {
-  try {
-    const { conversacionId } = req.params;
-    const { uid } = req.body;
+  // ==========================================
+  // AGREGAR PARTICIPANTE AL GRUPO
+  // ==========================================
 
-    if (!uid) return res.status(400).json({ error: "Se requiere uid" });
+  static async agregarParticipante(req, res) {
+    try {
+      const uid = obtenerUsuarioAutenticado(req, res);
 
-    const grupo = await ChatService.agregarParticipanteGrupo(conversacionId, uid);
-    res.status(200).json(grupo);
-  } catch (error) {
-    console.error("Error agregando participante:", error);
-    res.status(400).json({ error: error.message });
+      if (!uid) return;
+
+      const { conversacionId } = req.params;
+      const { uid: nuevoUid } = req.body;
+
+      if (!nuevoUid) {
+        return res.status(400).json({
+          error: "Se requiere uid.",
+        });
+      }
+
+      const grupo = await ChatService.agregarParticipanteGrupo(
+        conversacionId,
+        nuevoUid,
+        uid
+      );
+
+      return res.status(200).json(grupo);
+
+    } catch (error) {
+      return responderError(res, error);
+    }
   }
-}
 
-static async eliminarParticipante(req, res) {
-  try {
-    const { conversacionId, uid } = req.params;
+  // ==========================================
+  // ELIMINAR PARTICIPANTE DEL GRUPO
+  // ==========================================
 
-    const grupo = await ChatService.eliminarParticipanteGrupo(conversacionId, uid);
-    res.status(200).json(grupo);
-  } catch (error) {
-    console.error("Error eliminando participante:", error);
-    res.status(400).json({ error: error.message });
+  static async eliminarParticipante(req, res) {
+    try {
+      const uid = obtenerUsuarioAutenticado(req, res);
+
+      if (!uid) return;
+
+      const { conversacionId, uid: uidAEliminar } = req.params;
+
+      const grupo = await ChatService.eliminarParticipanteGrupo(
+        conversacionId,
+        uidAEliminar,
+        uid
+      );
+
+      return res.status(200).json(grupo);
+
+    } catch (error) {
+      return responderError(res, error);
+    }
   }
-}
 }
 
 module.exports = ChatController;

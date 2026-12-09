@@ -1,0 +1,51 @@
+{
+  "project_info": {
+    "project_number": "61499064639",
+    "project_id": "talkia-app",
+    "storage_bucket": "talkia-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:61499064639:android:f1f15771b63d589959538a",
+        "android_client_info": {
+          "package_name": "com.example.talkia_frontend"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "61499064639-m0c3vbtthu0aip7qaki17s9mulr52nn8.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.talkia_frontend",
+            "certificate_hash": "6f6801c281c457f7696d8ee9a777288fa1443858"
+          }
+        },
+        {
+          "client_id": "61499064639-ors3cdrrrr2ll1hp0cus6naf59mds3l5.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.talkia_frontend",
+            "certificate_hash": "d2b3c2afc7cf5ef8c93dec979a1bdb50c8850d83"
+          }
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBuQMU1UxzL4E3hAWEEbHlDkpyICJGGR_4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "61499064639-ploo04oufa9dtqh2a5eibpovg7nlpr2o.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

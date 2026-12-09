@@ -6,7 +6,10 @@ import '../../views/perfil/Configuracion.dart';
 import '../../data/services/Traduccion_Service.dart';
 import 'package:provider/provider.dart';
 import '../../viewmodels/auth_viewmodel.dart';
+import '../../data/services/push_notification_service.dart';
 import '../auth/login_view.dart';
+import '../../data/services/HistorialService.dart';
+import 'Historial.dart';
 
 class InicioIngresoView extends StatefulWidget {
   const InicioIngresoView({super.key});
@@ -59,6 +62,19 @@ class _InicioIngresoViewState extends State<InicioIngresoView> {
     'Ruso',
     'Coreano',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final usuarioId = context.read<AuthViewModel>().usuario?.id;
+      if (usuarioId != null) {
+        PushNotificationService.instancia.inicializar(usuarioId).catchError((e) {
+          debugPrint("No se pudieron activar las notificaciones: $e");
+        });
+      }
+    });
+  }
 
   @override
   void dispose() {
@@ -156,6 +172,19 @@ class _InicioIngresoViewState extends State<InicioIngresoView> {
         _targetController.text = resultado;
         _traduciendo = false;
       });
+      final uid = context.read<AuthViewModel>().usuario?.id;
+      if (uid != null) {
+        HistorialService.registrarTraduccion(
+          uid,
+          RegistroTraduccion(
+            idiomaOrigen: _sourceLang,
+            idiomaDestino: _targetLang,
+            textoOrigen: texto,
+            textoTraducido: resultado,
+            fechaMs: DateTime.now().millisecondsSinceEpoch,
+          ),
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _traduciendo = false);
@@ -229,9 +258,23 @@ class _InicioIngresoViewState extends State<InicioIngresoView> {
                     ),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 1024),
-                      child: isMobile
-                          ? _buildMobileLayout()
-                          : _buildDesktopLayout(),
+                      child: (_currentIndex == 1 || _currentIndex == 3)
+                          ? HistorialContenido(
+                              key: ValueKey('historial_$_currentIndex'),
+                              soloLlamadas: _currentIndex == 3,
+                              paleta: PaletaHistorial(
+                                oscuro: _isDark,
+                                fondo: _scaffoldBg,
+                                tarjeta: _surfaceContainerLowest,
+                                borde: _border,
+                                texto: _onSurface,
+                                textoSuave: _onSurfaceVariant,
+                                acento: _accent,
+                              ),
+                            )
+                          : (isMobile
+                              ? _buildMobileLayout()
+                              : _buildDesktopLayout()),
                     ),
                   ),
                 ),
@@ -279,14 +322,18 @@ class _InicioIngresoViewState extends State<InicioIngresoView> {
                   ],
                 ),
                 child: Icon(
-                  Icons.translate,
+                  _currentIndex == 3
+                      ? Icons.videocam_outlined
+                      : (_currentIndex == 1 ? Icons.history : Icons.translate),
                   color: _accent,
                   size: 24,
                 ),
               ),
               const SizedBox(width: 12),
               Text(
-                'Traductor',
+                _currentIndex == 3
+                    ? 'Llamadas'
+                    : (_currentIndex == 1 ? 'Historial' : 'Traductor'),
                 style: TextStyle(
                   fontSize: 20,
                   fontWeight: FontWeight.w700,
@@ -385,7 +432,10 @@ class _InicioIngresoViewState extends State<InicioIngresoView> {
                 );
               }),
               _profileMenuItem(Icons.history_outlined, 'Mi Historial', () {
-                setState(() => _showProfileMenu = false);
+                setState(() {
+                  _showProfileMenu = false;
+                  _currentIndex = 1;
+                });
               }),
               _profileMenuItem(Icons.help_outline, 'Ayuda y Soporte', () {
                 setState(() => _showProfileMenu = false);
@@ -856,6 +906,12 @@ class _InicioIngresoViewState extends State<InicioIngresoView> {
                   label: 'Inicio',
                   isActive: _currentIndex == 0,
                   onTap: () => setState(() => _currentIndex = 0),
+                ),
+                _navItem(
+                  icon: Icons.videocam_outlined,
+                  label: 'Llamadas',
+                  isActive: _currentIndex == 3,
+                  onTap: () => setState(() => _currentIndex = 3),
                 ),
                 _navItem(
                   icon: Icons.history,

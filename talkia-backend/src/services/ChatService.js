@@ -1,27 +1,114 @@
 const path = require("path");
 const db = require("../config/firebase");
+
 const MensajeRepository = require("../repositories/MensajeRepository");
 const ConversacionRepository = require("../repositories/ConversacionRepository");
 const UsuarioRepository = require("../repositories/UsuarioRepository");
+
 const TraduccionService = require("./TraduccionService");
 const TranscripcionService = require("./TranscripcionService");
-const Mensaje = require("../models/Mensaje");
 const DiccionarioService = require("./DiccionarioService");
+const PushNotificationService = require("./PushNotificationService");
+
+const Mensaje = require("../models/Mensaje");
 
 class ChatService {
-  // ─── ENVIAR MENSAJE (texto) — sirve para 1 a 1 Y grupos ───
-  static async enviarMensaje({ conversacionId, remitenteId, texto }) {
-    const conversacion = await ConversacionRepository.obtenerPorId(conversacionId);
-    if (!conversacion) throw new Error("Conversación no encontrada");
+  static idiomaUsuario(usuario) {
+    return usuario?.idiomaPredeterminado || usuario?.idioma_predeterminado || usuario?.idioma || "Español";
+  }
 
-    const remitente = await UsuarioRepository.buscarPorId(remitenteId);
+  // ==========================================
+  // VALIDAR PARTICIPANTE
+  // ==========================================
+
+  static async validarParticipante(conversacionId, userId) {
+    const conversacion =
+      await ConversacionRepository.obtenerPorId(conversacionId);
+
+    if (!conversacion) {
+      throw new Error("Conversación no encontrada.");
+    }
+
+    if (!(conversacion.participantes || []).includes(userId)) {
+      throw new Error("Usuario no autorizado.");
+    }
+
+    return conversacion;
+  }
+
+  // ==========================================
+  // ENVIAR NOTIFICACIONES
+  // ==========================================
+
+  static async notificarDestinatarios({
+    conversacion,
+    conversacionId,
+    remitenteId,
+    remitente,
+    tipoMensaje = "texto",
+  }) {
+    const remitenteNombre = [
+      remitente?.nombre,
+      remitente?.apellido,
+    ].filter(Boolean).join(" ") || "Talkia";
+
+    const destinatarios = conversacion.participantes.filter(
+      id => id !== remitenteId
+    );
+
+    await Promise.allSettled(
+      destinatarios.map(async destinatarioId => {
+        try {
+          await PushNotificationService.enviarMensaje({
+            destinatarioId,
+            remitenteNombre,
+            conversacionId,
+            remitenteId,
+            tipoMensaje,
+            esGrupo: conversacion.tipo === "grupal",
+            nombreGrupo: conversacion.nombre || "",
+          });
+        } catch (error) {
+          console.warn(
+            "No se pudo enviar notificación:",
+            error.message
+          );
+        }
+      })
+    );
+  }
+
+  // ==========================================
+  // ENVIAR MENSAJE DE TEXTO
+  // ==========================================
+
+  static async enviarMensaje({
+    conversacionId,
+    remitenteId,
+    texto,
+  }) {
+    if (typeof texto !== "string" || !texto.trim()) {
+      throw new Error("El mensaje no puede estar vacío.");
+    }
+
+    texto = texto.trim();
+
+    const conversacion = await this.validarParticipante(
+      conversacionId,
+      remitenteId
+    );
+
+    const remitente =
+      await UsuarioRepository.buscarPorId(remitenteId);
+
+    if (!remitente) {
+      throw new Error("Remitente no encontrado.");
+    }
+
     const idiomaOriginal =
-      remitente?.idiomaPredeterminado ||
-      remitente?.idioma_predeterminado ||
-      remitente?.idioma ||
-      "Español";
+      this.idiomaUsuario(remitente);
 
-    const traducciones = await ChatService.calcularTraducciones({
+    const traducciones = await this.calcularTraducciones({
       texto,
       idiomaOriginal,
       participantes: conversacion.participantes,
@@ -36,24 +123,52 @@ class ChatService {
       textoTraducido: traducciones,
     });
 
-    const mensajeGuardado = await MensajeRepository.guardar(mensaje);
+    const mensajeGuardado =
+      await MensajeRepository.guardar(mensaje);
 
-    await ConversacionRepository.actualizarUltimoMensaje(conversacionId, texto, traducciones);
+    // Actualizar vista previa y contador de receptores.
+    await ConversacionRepository.actualizarUltimoMensaje(
+      conversacionId,
+      texto,
+      traducciones,
+      remitenteId
+    );
+
+    // Enviar notificaciones sin bloquear el chat.
+    this.notificarDestinatarios({
+      conversacion,
+      conversacionId,
+      remitenteId,
+      remitente,
+    }).catch(console.error);
 
     return mensajeGuardado;
   }
 
-  // ─── TRADUCCIONES PARA LOS DESTINATARIOS ────────────────
-    static async calcularTraducciones({ texto, idiomaOriginal, participantes, remitenteId }) {
-    const otrosUids = participantes.filter(uid => uid !== remitenteId);
+  // ==========================================
+  // CALCULAR TRADUCCIONES
+  // ==========================================
+
+  static async calcularTraducciones({
+    texto,
+    idiomaOriginal,
+    participantes,
+    remitenteId,
+  }) {
+    const otrosUids = participantes.filter(
+      uid => uid !== remitenteId
+    );
+
     if (otrosUids.length === 0) return {};
 
     const otros = await Promise.all(
-      otrosUids.map(uid => UsuarioRepository.buscarPorId(uid))
+      otrosUids.map(uid =>
+        UsuarioRepository.buscarPorId(uid)
+      )
     );
 
     const representantePorIdioma = {};
-    
+
     otros.forEach(usuario => {
       if (!usuario) return; // Ignorar si el usuario no existe
 
@@ -70,18 +185,29 @@ class ChatService {
     });
 
     const traducciones = {};
-    for (const [idioma, uidRepresentante] of Object.entries(representantePorIdioma)) {
+
+    for (const [idioma, uidRepresentante] of
+      Object.entries(representantePorIdioma)) {
+
+      if (idioma === idiomaOriginal) continue;
+
       try {
         // Aplicar diccionario (por si el remitente tiene palabras personalizadas para este usuario)
-        const textoConDiccionario = await DiccionarioService.aplicarDiccionario(
-          texto, remitenteId, uidRepresentante
-        );
+        const textoConDiccionario =
+          await DiccionarioService.aplicarDiccionario(
+            texto,
+            remitenteId,
+            uidRepresentante
+          );
 
         // Traducir
-        const traduccion = await TraduccionService.traducir(
-          textoConDiccionario, idioma, idiomaOriginal
-        );
-        
+        const traduccion =
+          await TraduccionService.traducir(
+            textoConDiccionario,
+            idioma,
+            idiomaOriginal
+          );
+
         if (traduccion && traduccion.trim() !== "") {
           traducciones[idioma] = traduccion;
         }
@@ -94,135 +220,349 @@ class ChatService {
     return traducciones;
   }
 
-  // ─── OBTENER MENSAJES DE UNA CONVERSACIÓN ───────────────
-  // 👇 AHORA recibe userId y lo propaga al repositorio para filtrar ocultos
-  static async obtenerMensajes(conversacionId, limit = 50, userId = null) {
-    const mensajes = await MensajeRepository.obtenerPorConversacion(
-      conversacionId,
-      limit,
-      userId
-    );
-    const invertidos = mensajes.reverse();
+  // ==========================================
+  // OBTENER MENSAJES
+  // ==========================================
 
-    const uids = [...new Set(invertidos.map(m => m.remitenteId))];
+  static async obtenerMensajes(
+    conversacionId,
+    limit = 50,
+    userId = null,
+    antes = null
+  ) {
+    if (userId) {
+      await this.validarParticipante(
+        conversacionId,
+        userId
+      );
+    }
+
+    const mensajes =
+      await MensajeRepository.obtenerPorConversacion(
+        conversacionId,
+        limit,
+        antes,
+        userId
+      );
+
+    mensajes.sort((a, b) =>
+      new Date(a.fecha).getTime() -
+      new Date(b.fecha).getTime()
+    );
+
+    const uids = [
+      ...new Set(mensajes.map(m => m.remitenteId))
+    ];
+
     const usuarios = await Promise.all(
-      uids.map(uid => UsuarioRepository.buscarPorId(uid))
+      uids.map(uid =>
+        UsuarioRepository.buscarPorId(uid)
+      )
     );
-    const nombrePorUid = {};
-    usuarios.forEach(u => { if (u) nombrePorUid[u.id] = u.nombre; });
 
-    return invertidos.map(m => ({
-      ...m,
-      remitenteNombre: nombrePorUid[m.remitenteId] || "Usuario",
+    const nombrePorUid = {};
+
+    usuarios.forEach(usuario => {
+      if (usuario) {
+        nombrePorUid[usuario.id] =
+          usuario.nombre || "Usuario";
+      }
+    });
+
+    return mensajes.map(mensaje => ({
+      ...mensaje,
+
+      remitenteNombre:
+        nombrePorUid[mensaje.remitenteId] ||
+        "Usuario",
     }));
   }
 
-  // ─── OBTENER O CREAR CONVERSACIÓN (1 a 1) ───────────────
+  // ==========================================
+  // OBTENER O CREAR CONVERSACIÓN
+  // ==========================================
+
   static async obtenerOCrearConversacion(uid1, uid2) {
-    let conversacion = await ConversacionRepository.obtenerConversacionEntre(uid1, uid2);
-    if (!conversacion) {
-      conversacion = await ConversacionRepository.crear([uid1, uid2], "individual");
+    if (!uid1 || !uid2 || uid1 === uid2) {
+      throw new Error("Participantes inválidos.");
     }
+
+    let conversacion =
+      await ConversacionRepository.obtenerConversacionEntre(
+        uid1,
+        uid2
+      );
+
+    if (!conversacion) {
+      conversacion =
+        await ConversacionRepository.crear(
+          [uid1, uid2],
+          "individual"
+        );
+    }
+
     return conversacion;
   }
 
-  // ─── OBTENER CONVERSACIONES DE UN USUARIO ───────────────
+  // ==========================================
+  // OBTENER CONVERSACIONES DEL USUARIO
+  // ==========================================
+
   static async obtenerConversaciones(uid) {
-    const conversaciones = await ConversacionRepository.obtenerConversacionesDeUsuario(uid);
+    const conversaciones =
+      await ConversacionRepository.obtenerConversacionesDeUsuario(
+        uid
+      );
 
-    const conversacionesConContenido = conversaciones.filter((conv) => {
-      if (conv.tipo === "grupal") return true;
-      return conv.ultimoMensaje != null && conv.ultimoMensaje !== "";
-    });
+    const conversacionesConContenido =
+      conversaciones.filter(conv => {
+        if (conv.tipo === "grupal") return true;
 
-    const ContactoRepository = require("../repositories/ContactoRepository");
+        return conv.ultimoMensaje != null &&
+          conv.ultimoMensaje !== "";
+      });
 
-    const conversacionesEnriquecidas = await Promise.all(
-      conversacionesConContenido.map(async (conv) => {
-        if (conv.tipo === "grupal") {
-          return {
-            ...conv,
-            esGrupo: true,
-            cantidadMiembros: conv.participantes.length,
-          };
-        }
+    const ContactoRepository =
+      require("../repositories/ContactoRepository");
 
-        const otroParticipante = conv.participantes.find(p => p !== uid);
-        if (otroParticipante) {
-          const usuario = await UsuarioRepository.buscarPorId(otroParticipante);
+    const conversacionesEnriquecidas =
+      await Promise.all(
+        conversacionesConContenido.map(async conv => {
 
-          let contacto = null;
-          try {
-            contacto = await ContactoRepository.buscarPorDuenoYContacto(
-              uid,
-              otroParticipante
-            );
-          } catch (e) {
-            console.log("⚠️ No se pudo verificar contacto:", e.message);
+          // Recuperar contadores de conversaciones antiguas.
+          let cantidadNoLeidos = conv.noLeidos?.[uid];
+
+          if (typeof cantidadNoLeidos !== "number") {
+            cantidadNoLeidos =
+              await MensajeRepository.contarNoLeidos(
+                conv.id,
+                uid,
+                conv.tipo === "grupal"
+              );
           }
 
-          let nombreMostrar;
-          if (contacto) {
-            nombreMostrar = contacto.nombrePersonalizado;
+          cantidadNoLeidos = Math.max(
+            0,
+            cantidadNoLeidos
+          );
+
+          const datosBase = {
+            ...conv,
+            cantidadNoLeidos,
+          };
+
+          // CONVERSACIONES GRUPALES
+          if (conv.tipo === "grupal") {
+            return {
+              ...datosBase,
+              esGrupo: true,
+              cantidadMiembros:
+                conv.participantes.length,
+            };
+          }
+
+          // CONVERSACIONES INDIVIDUALES
+          const otroParticipante =
+            conv.participantes.find(p => p !== uid);
+
+          if (!otroParticipante) {
+            return datosBase;
+          }
+
+          const usuario =
+            await UsuarioRepository.buscarPorId(
+              otroParticipante
+            );
+
+          let contacto = null;
+
+          try {
+            contacto =
+              await ContactoRepository.buscarPorDuenoYContacto(
+                uid,
+                otroParticipante
+              );
+
+          } catch (error) {
+            console.warn(
+              "No se pudo verificar contacto:",
+              error.message
+            );
+          }
+
+          let nombreMostrar = "Usuario";
+
+          if (contacto?.nombrePersonalizado) {
+            nombreMostrar =
+              contacto.nombrePersonalizado;
+
           } else if (usuario) {
             const username = usuario.username;
-            const esUsernameValido = username &&
+
+            const esUsernameValido =
+              typeof username === "string" &&
               username.trim() !== "" &&
               username.toLowerCase() !== "undefined";
 
             if (esUsernameValido) {
               nombreMostrar = `@${username}`;
             } else {
-              const nombreCompleto = `@${usuario.nombre || ""} ${usuario.apellido || ""}`.trim();
-              nombreMostrar = nombreCompleto || "Usuario";
+              nombreMostrar = [
+                usuario.nombre,
+                usuario.apellido,
+              ].filter(Boolean).join(" ") || "Usuario";
             }
-          } else {
-            nombreMostrar = "Usuario";
           }
 
+          // CALCULAR ESTADO EN LÍNEA
+          const ultimaConexion =
+            usuario?.ultimaConexion || null;
+
+          const ultimaActividad = ultimaConexion
+            ? new Date(ultimaConexion).getTime()
+            : 0;
+
+          const tiempoTranscurrido =
+            Date.now() - ultimaActividad;
+
+          const enLinea =
+            usuario?.enLinea === true &&
+            tiempoTranscurrido >= 0 &&
+            tiempoTranscurrido < 90000;
+
           return {
-            ...conv,
+            ...datosBase,
+
             nombreMostrar,
+
             esContacto: !!contacto,
+
+            esFavorito: (contacto?.favorito ?? contacto?.esFavorito) === true,
+
             contacto: usuario ? {
               id: usuario.id,
+
               nombre: usuario.nombre,
+
               apellido: usuario.apellido || "",
+
               username: usuario.username,
+
               foto_url: usuario.foto_url || "",
               idioma:
                 usuario.idiomaPredeterminado ||
                 usuario.idioma_predeterminado ||
                 usuario.idioma ||
                 "Español",
+
+              enLinea,
+              ultimaConexion,
             } : null,
           };
-        }
-        return conv;
-      })
+        })
+      );
+
+    conversacionesEnriquecidas.sort((a, b) =>
+      (b.fechaActualizacion || "").localeCompare(
+        a.fechaActualizacion || ""
+      )
     );
 
     return conversacionesEnriquecidas;
   }
 
-  // ─── MARCAR MENSAJES COMO LEÍDOS ────────────────────────
-  static async marcarComoLeidos(conversacionId, userId) {
-    await MensajeRepository.marcarComoLeidos(conversacionId, userId);
+  // ==========================================
+  // MARCAR MENSAJES COMO LEÍDOS
+  // ==========================================
+
+  static async marcarComoLeidos(
+    conversacionId,
+    userId
+  ) {
+    const conversacion =
+      await this.validarParticipante(
+        conversacionId,
+        userId
+      );
+
+    const actualizados =
+      await MensajeRepository.marcarComoLeidos(
+        conversacionId,
+        userId
+      );
+
+    // Comprobar si todavía existen mensajes pendientes.
+    const pendientes =
+      await MensajeRepository.contarNoLeidos(
+        conversacionId,
+        userId,
+        conversacion.tipo === "grupal"
+      );
+
+    if (pendientes === 0) {
+      await ConversacionRepository.marcarConversacionComoLeida(
+        conversacionId,
+        userId
+      );
+    }
+
+    return {
+      ok: true,
+      actualizados,
+      cantidadNoLeidos: pendientes,
+    };
   }
 
-  // ─── ENVIAR MENSAJE DE AUDIO (SOLO GUARDA EL AUDIO) ───────
-  static async enviarMensajeAudio({ conversacionId, remitenteId, nombreArchivo }) {
-    const conversacion = await ConversacionRepository.obtenerPorId(conversacionId);
-    if (!conversacion) throw new Error("Conversación no encontrada");
+  // ==========================================
+  // TOTAL DE MENSAJES NO LEÍDOS
+  // ==========================================
 
-    const remitente = await UsuarioRepository.buscarPorId(remitenteId);
+  static async obtenerTotalNoLeidos(userId) {
+    const conversaciones =
+      await this.obtenerConversaciones(userId);
+
+    const total = conversaciones.reduce(
+      (acumulado, conv) =>
+        acumulado + (conv.cantidadNoLeidos || 0),
+      0
+    );
+
+    return {
+      total,
+    };
+  }
+
+  // ==========================================
+  // ENVIAR MENSAJE DE AUDIO
+  // ==========================================
+
+  static async enviarMensajeAudio({
+    conversacionId,
+    remitenteId,
+    nombreArchivo,
+  }) {
+    if (!nombreArchivo) {
+      throw new Error("No se recibió ningún audio.");
+    }
+
+    const conversacion =
+      await this.validarParticipante(
+        conversacionId,
+        remitenteId
+      );
+
+    const remitente =
+      await UsuarioRepository.buscarPorId(remitenteId);
+
+    if (!remitente) {
+      throw new Error("Remitente no encontrado.");
+    }
+
     const idiomaOriginal =
-      remitente?.idiomaPredeterminado ||
-      remitente?.idioma_predeterminado ||
-      remitente?.idioma ||
-      "Español";
+      this.idiomaUsuario(remitente);
 
-    const audioUrl = `/uploads/audios/${nombreArchivo}`;
+    const audioUrl =
+      `/uploads/audios/${path.basename(nombreArchivo)}`;
 
     const mensaje = new Mensaje({
       conversacionId,
@@ -234,62 +574,96 @@ class ChatService {
       audioUrl,
     });
 
-    const mensajeGuardado = await MensajeRepository.guardar(mensaje);
+    const mensajeGuardado =
+      await MensajeRepository.guardar(mensaje);
 
+    // Los audios también incrementan los no leídos.
     await ConversacionRepository.actualizarUltimoMensaje(
       conversacionId,
       "🎤 Nota de voz",
-      {}
+      {},
+      remitenteId
     );
+
+    // Notificar también los mensajes de audio.
+    this.notificarDestinatarios({
+      tipoMensaje: "audio",
+      conversacion,
+      conversacionId,
+      remitenteId,
+      remitente,
+    }).catch(console.error);
 
     return mensajeGuardado;
   }
 
-  // ─── TRANSCRIBIR Y TRADUCIR AUDIO BAJO DEMANDA ──────────
-  static async transcribirMensajeAudio({ mensajeId, userId }) {
-    const docRef = db.collection("mensajes").doc(mensajeId);
-    const doc = await docRef.get();
-    if (!doc.exists) throw new Error("Mensaje no encontrado");
+  // ==========================================
+  // TRANSCRIBIR Y TRADUCIR AUDIO
+  // ==========================================
 
-    const mensajeData = { id: doc.id, ...doc.data() };
-    if (mensajeData.tipo !== "audio" || !mensajeData.audioUrl) {
-      throw new Error("El mensaje no es un audio válido");
+  static async transcribirMensajeAudio({
+    mensajeId,
+    userId,
+  }) {
+    const docRef = db
+      .collection("mensajes")
+      .doc(mensajeId);
+
+    const doc = await docRef.get();
+
+    if (!doc.exists) {
+      throw new Error("Mensaje no encontrado.");
     }
 
-    const usuario = await UsuarioRepository.buscarPorId(userId);
-    const remitente = await UsuarioRepository.buscarPorId(mensajeData.remitenteId);
+    const mensajeData = {
+      id: doc.id,
+      ...doc.data(),
+    };
 
-    const idiomaDestino =
-      usuario?.idiomaPredeterminado ||
-      usuario?.idioma_predeterminado ||
-      usuario?.idioma ||
-      "Español";
-
-    const idiomaOriginal =
-      mensajeData.idiomaOriginal ||
-      remitente?.idiomaPredeterminado ||
-      remitente?.idioma_predeterminado ||
-      remitente?.idioma ||
-      "Español";
-
-    console.log(
-      `🎙️ Transcribiendo audio ${mensajeId} | Origen: ${idiomaOriginal} -> Destino (${userId}): ${idiomaDestino}`
+    await this.validarParticipante(
+      mensajeData.conversacionId,
+      userId
     );
 
-    let textoOriginal = mensajeData.textoOriginal || "";
+    if (
+      mensajeData.tipo !== "audio" ||
+      !mensajeData.audioUrl
+    ) {
+      throw new Error("El mensaje no es un audio válido.");
+    }
+
+    const usuario =
+      await UsuarioRepository.buscarPorId(userId);
+
+    const remitente = await UsuarioRepository.buscarPorId(mensajeData.remitenteId);
+    const idiomaDestino = this.idiomaUsuario(usuario);
+
+    const idiomaOriginal =
+      mensajeData.idiomaOriginal || this.idiomaUsuario(remitente);
+
+    let textoOriginal =
+      mensajeData.textoOriginal || "";
+
     if (!textoOriginal) {
-      const nombreArchivo = path.basename(mensajeData.audioUrl);
+      const nombreArchivo =
+        path.basename(mensajeData.audioUrl);
+
       const rutaAbsolutaAudio = path.join(
         __dirname,
         "../../uploads/audios",
         nombreArchivo
       );
-      textoOriginal = await TranscripcionService.transcribirAudio(
-        rutaAbsolutaAudio,
-        idiomaOriginal
-      );
+
+      textoOriginal =
+        await TranscripcionService.transcribirAudio(
+          rutaAbsolutaAudio,
+          idiomaOriginal
+        );
+
       if (!textoOriginal) {
-        throw new Error("No se pudo transcribir el audio");
+        throw new Error(
+          "No se pudo transcribir el audio."
+        );
       }
     }
 
@@ -327,6 +701,7 @@ class ChatService {
       idiomaOriginal,
       textoTraducido,
     };
+
     await docRef.update(actualizacion);
 
     if (errorTraduccion) {
@@ -339,61 +714,118 @@ class ChatService {
     };
   }
 
-  // ─── CREAR GRUPO ────────────────────────────────────────
-  static async crearGrupo({ nombre, creadorId, participantes, nombreArchivoFoto = null }) {
-    if (!nombre || nombre.trim() === "") {
-      throw new Error("El nombre del grupo es obligatorio.");
+  // ==========================================
+  // CREAR GRUPO (con soporte para foto)
+  // ==========================================
+
+  static async crearGrupo({
+    nombre,
+    creadorId,
+    participantes,
+    nombreArchivoFoto = null,
+  }) {
+    if (typeof nombre !== "string" || !nombre.trim()) {
+      throw new Error(
+        "El nombre del grupo es obligatorio."
+      );
     }
-    if (!Array.isArray(participantes) || participantes.length < 3) {
-      throw new Error("Un grupo necesita mínimo 3 participantes.");
+
+    if (!Array.isArray(participantes) || !creadorId) {
+      throw new Error("Participantes inválidos.");
+    }
+
+    const usuarios = [
+      ...new Set([creadorId, ...participantes])
+    ];
+
+    if (usuarios.length < 3) {
+      throw new Error(
+        "Un grupo necesita mínimo 3 participantes."
+      );
     }
 
     const verificaciones = await Promise.all(
-      participantes.map(uid => UsuarioRepository.buscarPorId(uid))
+      usuarios.map(uid =>
+        UsuarioRepository.buscarPorId(uid)
+      )
     );
-    const inexistentes = participantes.filter((uid, i) => !verificaciones[i]);
+
+    const inexistentes = usuarios.filter(
+      (uid, i) => !verificaciones[i]
+    );
+
     if (inexistentes.length > 0) {
-      throw new Error(`Usuarios no encontrados: ${inexistentes.join(", ")}`);
+      throw new Error(
+        `Usuarios no encontrados: ${inexistentes.join(", ")}`
+      );
     }
 
-    if (!participantes.includes(creadorId)) {
-      participantes.push(creadorId);
-    }
-
-    return await ConversacionRepository.crearGrupo({
+    return ConversacionRepository.crearGrupo({
       nombre: nombre.trim(),
       creadorId,
-      participantes,
+      participantes: usuarios,
       fotoUrl: nombreArchivoFoto
         ? `/uploads/fotos_perfil_grupo/${nombreArchivoFoto}`
         : "",
     });
   }
 
+  // ==========================================
+  // ELIMINAR CONVERSACIÓN VACÍA
+  // ==========================================
+
   static async eliminarSiEstaVacia(conversacionId) {
-    const conversacion = await ConversacionRepository.obtenerPorId(conversacionId);
+    const conversacion =
+      await ConversacionRepository.obtenerPorId(
+        conversacionId
+      );
+
     if (!conversacion) return;
 
-    if (
-      conversacion.tipo === "individual" &&
-      (!conversacion.ultimoMensaje || conversacion.ultimoMensaje === "")
-    ) {
-      await ConversacionRepository.eliminar(conversacionId);
+    if (conversacion.tipo !== "individual") {
+      return;
+    }
+
+    const ultimoMensaje =
+      await MensajeRepository.obtenerUltimoDeConversacion(
+        conversacionId
+      );
+
+    if (!ultimoMensaje && !conversacion.ultimoMensaje) {
+      await ConversacionRepository.eliminar(
+        conversacionId
+      );
     }
   }
 
+  // ==========================================
+  // OBTENER PARTICIPANTES DEL GRUPO
+  // ==========================================
+
   static async obtenerParticipantes(conversacionId) {
-    const conversacion = await ConversacionRepository.obtenerPorId(conversacionId);
-    if (!conversacion) throw new Error("Conversación no encontrada");
+    const conversacion =
+      await ConversacionRepository.obtenerPorId(
+        conversacionId
+      );
+
+    if (!conversacion) {
+      throw new Error("Conversación no encontrada.");
+    }
 
     if (conversacion.tipo !== "grupal") {
-      throw new Error("Esta conversación no es un grupo");
+      throw new Error(
+        "Esta conversación no es un grupo."
+      );
     }
 
     const participantes = await Promise.all(
-      conversacion.participantes.map(async (uid) => {
-        const usuario = await UsuarioRepository.buscarPorId(uid);
+      conversacion.participantes.map(async uid => {
+
+        const usuario =
+          await UsuarioRepository.buscarPorId(uid);
+
         if (!usuario) return null;
+
         return {
           id: usuario.id,
           nombre: usuario.nombre,
@@ -413,40 +845,119 @@ class ChatService {
     return participantes.filter(p => p !== null);
   }
 
-  static async vaciarConversacion(conversacionId, userId = null) {
-    const conversacion = await ConversacionRepository.obtenerPorId(conversacionId);
-    if (!conversacion) throw new Error("Conversación no encontrada");
+  static async vaciarConversacion(conversacionId, userId) {
+    if (!userId) throw new Error("Usuario no autorizado.");
+    await this.validarParticipante(conversacionId, userId);
+    const afectados = await MensajeRepository.ocultarTodosDeConversacionParaUsuario(conversacionId, userId);
+    await ConversacionRepository.marcarConversacionComoLeida(conversacionId, userId);
+    return afectados;
+  }
 
-    if (userId) {
-      return await MensajeRepository.ocultarTodosDeConversacionParaUsuario(
-        conversacionId,
+  // ==========================================
+  // ELIMINAR MENSAJE
+  // ==========================================
+
+  static async eliminarMensaje(
+    mensajeId,
+    userId,
+    paraTodos = false
+  ) {
+    const mensaje =
+      await MensajeRepository.obtenerPorId(mensajeId);
+
+    if (!mensaje) {
+      throw new Error("Mensaje no encontrado.");
+    }
+
+    if (!userId) {
+      throw new Error("Usuario no autorizado.");
+    }
+
+    await this.validarParticipante(
+      mensaje.conversacionId,
+      userId
+    );
+
+    // ELIMINAR PARA TODOS
+    if (paraTodos === true) {
+      if (mensaje.remitenteId !== userId) {
+        throw new Error(
+          "Solo puedes eliminar tus propios mensajes para todos."
+        );
+      }
+
+      const diferencia =
+        Date.now() - new Date(mensaje.fecha).getTime();
+
+      if (
+        !Number.isFinite(diferencia) ||
+        diferencia < 0 ||
+        diferencia >= 300000
+      ) {
+        throw new Error(
+          "El tiempo para eliminar el mensaje ha terminado."
+        );
+      }
+
+      await MensajeRepository.eliminarPorId(
+        mensajeId
+      );
+
+      const ultimo =
+        await MensajeRepository.obtenerUltimoDeConversacion(
+          mensaje.conversacionId
+        );
+
+      if (ultimo) {
+        await ConversacionRepository.actualizarUltimoMensaje(
+          mensaje.conversacionId,
+
+          ultimo.tipo === "audio"
+            ? "🎤 Nota de voz"
+            : ultimo.textoOriginal || "",
+
+          ultimo.textoTraducido || {}
+        );
+      } else {
+        await ConversacionRepository.reiniciarConversacion(
+          mensaje.conversacionId
+        );
+      }
+
+    } else {
+      // ELIMINAR SOLO PARA MÍ
+      await MensajeRepository.ocultarParaUsuario(
+        mensajeId,
         userId
       );
     }
 
-    const eliminados = await MensajeRepository.eliminarPorConversacion(conversacionId);
-    await ConversacionRepository.actualizarUltimoMensaje(conversacionId, "", {});
-    return eliminados;
+    return {
+      ok: true,
+    };
   }
 
-  // ─── ELIMINAR MENSAJE PARA TODOS ────────────────────────
-  static async eliminarMensaje(mensajeId) {
-    await MensajeRepository.eliminarPorId(mensajeId);
-  }
+  // ==========================================
+  // EDITAR DATOS DEL GRUPO (nombre y/o foto)
+  // ==========================================
 
-  // 👇 NUEVO: eliminar (ocultar) un mensaje solo para un usuario
-  static async ocultarMensajeParaUsuario(mensajeId, userId) {
-    if (!mensajeId || !userId) {
-      throw new Error("Se requiere mensajeId y userId");
-    }
-    await MensajeRepository.ocultarParaUsuario(mensajeId, userId);
-  }
+  static async editarGrupo(
+    conversacionId,
+    { nombre, nombreArchivoFoto },
+    userId
+  ) {
+    const conversacion =
+      await ConversacionRepository.obtenerPorId(
+        conversacionId
+      );
 
-  // ─── EDITAR DATOS DEL GRUPO (nombre y/o foto) ───────────
-  static async editarGrupo(conversacionId, { nombre, nombreArchivoFoto }) {
-    const conversacion = await ConversacionRepository.obtenerPorId(conversacionId);
     if (!conversacion) throw new Error("Grupo no encontrado");
     if (conversacion.tipo !== "grupal") throw new Error("Esta conversación no es un grupo");
+
+    // Solo el creador puede editar el grupo.
+    if (userId && conversacion.creadorId !== userId) {
+      throw new Error("Solo el creador puede editar el grupo.");
+    }
 
     const cambios = {};
     if (nombre && nombre.trim() !== "") cambios.nombre = nombre.trim();
@@ -459,30 +970,65 @@ class ChatService {
     return await ConversacionRepository.actualizarDatosGrupo(conversacionId, cambios);
   }
 
-  // ─── AGREGAR PARTICIPANTE AL GRUPO ──────────────────────
-  static async agregarParticipanteGrupo(conversacionId, uid) {
-    const conversacion = await ConversacionRepository.obtenerPorId(conversacionId);
+  // ==========================================
+  // AGREGAR PARTICIPANTE AL GRUPO
+  // ==========================================
+
+  static async agregarParticipanteGrupo(
+    conversacionId,
+    nuevoUid,
+    userId
+  ) {
+    const conversacion =
+      await ConversacionRepository.obtenerPorId(
+        conversacionId
+      );
+
     if (!conversacion) throw new Error("Grupo no encontrado");
     if (conversacion.tipo !== "grupal") throw new Error("Esta conversación no es un grupo");
 
-    const usuario = await UsuarioRepository.buscarPorId(uid);
+    // Solo el creador puede agregar participantes.
+    if (userId && conversacion.creadorId !== userId) {
+      throw new Error("Solo el creador puede agregar participantes.");
+    }
+
+    const usuario = await UsuarioRepository.buscarPorId(nuevoUid);
     if (!usuario) throw new Error("Usuario no encontrado");
 
-    if (conversacion.participantes.includes(uid)) {
+    if (conversacion.participantes.includes(nuevoUid)) {
       throw new Error("El usuario ya está en el grupo");
     }
 
-    await ConversacionRepository.agregarParticipante(conversacionId, uid);
+    await ConversacionRepository.agregarParticipante(conversacionId, nuevoUid);
     return await ConversacionRepository.obtenerPorId(conversacionId);
   }
 
-  // ─── ELIMINAR PARTICIPANTE DEL GRUPO ────────────────────
-  static async eliminarParticipanteGrupo(conversacionId, uid) {
-    const conversacion = await ConversacionRepository.obtenerPorId(conversacionId);
+  // ==========================================
+  // ELIMINAR PARTICIPANTE DEL GRUPO
+  // ==========================================
+
+  static async eliminarParticipanteGrupo(
+    conversacionId,
+    uidAEliminar,
+    userId
+  ) {
+    const conversacion =
+      await ConversacionRepository.obtenerPorId(
+        conversacionId
+      );
+
     if (!conversacion) throw new Error("Grupo no encontrado");
     if (conversacion.tipo !== "grupal") throw new Error("Esta conversación no es un grupo");
 
-    await ConversacionRepository.quitarParticipante(conversacionId, uid);
+    // Solo el creador puede eliminar participantes (o el propio usuario puede salir).
+    const esCreador = userId && conversacion.creadorId === userId;
+    const esPropio = uidAEliminar === userId;
+
+    if (!esCreador && !esPropio) {
+      throw new Error("No tienes permiso para eliminar a este participante.");
+    }
+
+    await ConversacionRepository.quitarParticipante(conversacionId, uidAEliminar);
     return await ConversacionRepository.obtenerPorId(conversacionId);
   }
 }

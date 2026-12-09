@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../viewmodels/auth_viewmodel.dart';
 import '../../views/perfil/Perfil.dart';
@@ -8,6 +9,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'SeguridadView.dart';
 import 'TerminosView.dart';
 import '../../theme_controller.dart';
+import '../../data/services/push_notification_service.dart';
 
 class ConfigView extends StatefulWidget {
   const ConfigView({super.key});
@@ -22,7 +24,7 @@ class _ConfigViewState extends State<ConfigView> {
     if (url.startsWith('http://') || url.startsWith('https://')) return url;
     if (url.startsWith('/')) {
       if (kIsWeb) return "http://localhost:3000$url";
-      if (Platform.isAndroid) return "http://10.0.2.2:3000$url";
+      if (Platform.isAndroid) return "http://127.0.0.1:3000$url";
       return "http://localhost:3000$url";
     }
     return url;
@@ -68,6 +70,37 @@ class _ConfigViewState extends State<ConfigView> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Próximamente'), duration: Duration(seconds: 1)),
     );
+  }
+
+  Future<void> _invitarAmigos(BuildContext context) async {
+    final usuario = context.read<AuthViewModel>().usuario;
+    final alias = (usuario?.username.isNotEmpty ?? false)
+        ? ' Búscame como @${usuario!.username}.'
+        : '';
+    await Clipboard.setData(ClipboardData(
+      text: 'Te invito a Talkia, la aplicación de chat que traduce mensajes en tiempo real.$alias',
+    ));
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Invitación copiada. Ya puedes compartirla.')),
+    );
+  }
+
+  Future<void> _reactivarNotificaciones(BuildContext context) async {
+    final usuarioId = context.read<AuthViewModel>().usuario?.id;
+    if (usuarioId == null) return;
+    try {
+      await PushNotificationService.instancia.inicializar(usuarioId);
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Notificaciones activadas para este dispositivo.')),
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudieron activar las notificaciones: $e')),
+      );
+    }
   }
 
   Future<void> _cambiarIdioma(BuildContext context) async {
@@ -230,7 +263,7 @@ class _ConfigViewState extends State<ConfigView> {
                 'colorIcon': _primary,
                 'title': 'Notificaciones y Sonidos',
                 'subtitle': 'Tonos, alertas y vista previa en pantalla',
-                'onTap': () => _proximamente(context),
+                'onTap': () => _reactivarNotificaciones(context),
               },
               {
                 'icon': Icons.palette,
@@ -269,7 +302,7 @@ class _ConfigViewState extends State<ConfigView> {
                 'colorIcon': _onSurface,
                 'title': 'Invitar amigos',
                 'subtitle': 'Comparte una invitación con cifrado mutuo',
-                'onTap': () => _proximamente(context),
+                'onTap': () => _invitarAmigos(context),
               },
               {
                 'icon': Icons.verified_user,

@@ -17,7 +17,7 @@ class UrlHelper {
     if (url.startsWith('http://') || url.startsWith('https://')) return url;
     if (url.startsWith('/')) {
       if (kIsWeb) return "http://localhost:3000$url";
-      if (Platform.isAndroid) return "http://10.0.2.2:3000$url";
+      if (Platform.isAndroid) return "http://127.0.0.1:3000$url";
       return "http://localhost:3000$url";
     }
     return url;

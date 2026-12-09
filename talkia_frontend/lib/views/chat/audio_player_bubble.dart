@@ -33,7 +33,7 @@ class _AudioPlayerBubbleState extends State<AudioPlayerBubble> {
     }
 
     if (!kIsWeb && Platform.isAndroid) {
-      return "http://10.0.2.2:3000$url";
+      return "http://127.0.0.1:3000$url";
     } else {
       return "http://localhost:3000$url";
     }
